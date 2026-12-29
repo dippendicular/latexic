@@ -23,7 +23,7 @@ async function readBody(request, limit) {
 }
 
 /** Reads a project from a zip, a single .tex document, or JSON { files: { path: text | { base64 } }, main }. */
-async function readProject(request, url, limit) {
+async function readProject(request, url, limit, options) {
   const type = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const body = await readBody(request, limit);
   const main = url.searchParams.get('main') ?? undefined;
@@ -36,12 +36,12 @@ async function readProject(request, url, limit) {
       if (typeof v?.base64 === 'string') return [name, new Uint8Array(Buffer.from(v.base64, 'base64'))];
       throw new HttpError(400, `The content of "${name}" must be text or { "base64": "..." }.`);
     }));
-    return prepareProject(files, data.main ?? main);
+    return prepareProject(files, data.main ?? main, options);
   }
   if (/^(application|text)\/(x-)?(tex|latex)$|^text\/plain$/.test(type)) return prepareProject({ 'main.tex': new Uint8Array(body) }, 'main.tex');
   let files;
   try { ({ files } = readZip(new Uint8Array(body))); } catch (e) { throw new HttpError(400, `The request is not a readable zip: ${e.message}`); }
-  return prepareProject(stripWrapper(files), main);
+  return prepareProject(stripWrapper(files), main, options);
 }
 
 /** Lets `max` jobs run at once and up to `waiting` more wait. */
@@ -87,11 +87,11 @@ export function createApi(engine, { key = null, maxBytes = 50e6, parallel = Math
       return json(200, { ok: r.ok, main, engine: r.engine, seconds: r.seconds, passes: r.passes, problems: r.problems, pdf: r.pdf?.toString('base64') ?? null, ...(url.searchParams.has('log') ? { log: r.log } : {}), ...(url.searchParams.has('synctex') ? { synctex: r.sync?.toString('base64') ?? null } : {}) });
     }
     if (route === 'POST /v1/citations') {
-      const { files } = await readProject(request, url, maxBytes);
+      const { files } = await readProject(request, url, maxBytes, { parts: true });
       return json(200, await checkCitations(files, { online: url.searchParams.has('online') }));
     }
     if (route === 'POST /v1/outline') {
-      const { files, main } = await readProject(request, url, maxBytes);
+      const { files, main } = await readProject(request, url, maxBytes, { parts: true });
       return json(200, { main, files: Object.fromEntries(Object.keys(files).filter((n) => /\.(tex|ltx)$/i.test(n)).map((n) => [n, outline(decode(files[n]))])) });
     }
     throw new HttpError(404, 'There is nothing here. See the README of latexic-engine for the requests.');

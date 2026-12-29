@@ -1,6 +1,7 @@
 // Projects of the desktop app, which are ordinary folders. The browser version keeps them in store.js instead.
 import { readZip, writeZip } from 'latexic-engine/archive.mjs';
 import { api } from './api.js';
+import { bytesOf } from './loading.js';
 
 export const desktop = location.protocol === 'app:';
 const INFO = 'latexic-info.json';
@@ -11,8 +12,8 @@ async function ask(op, params = {}, body) {
   return res;
 }
 const value = (...args) => ask(...args).then((r) => r.json());
-async function unpack(res) {
-  const { files } = readZip(new Uint8Array(await res.arrayBuffer()));
+async function unpack(res, onPart) {
+  const { files } = readZip(await bytesOf(res, onPart));
   const info = JSON.parse(new TextDecoder().decode(files[INFO]));
   delete files[INFO];
   return { files, info };
@@ -30,8 +31,8 @@ let synced = { id: null, files: {} };
 let line = Promise.resolve();
 const inTurn = (work) => { const p = line.then(work); line = p.catch(() => {}); return p; };
 
-export const loadProject = (id) => inTurn(async () => {
-  const { files, info } = await unpack(await ask('load', { id }));
+export const loadProject = (id, onPart) => inTurn(async () => {
+  const { files, info } = await unpack(await ask('load', { id }), onPart);
   synced = { id, files: { ...files } };
   return { ...info, files };
 });

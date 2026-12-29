@@ -1,0 +1,25 @@
+import { readFile } from 'node:fs/promises';
+import { LatexicError, start } from '../javascript/latexic.js';
+
+const dir = process.argv[2];
+const code = async (fn) => { try { await fn(); return null; } catch (e) { if (!(e instanceof LatexicError)) throw e; return e.code ?? e.status; } };
+const tex = await start({ dataDir: process.env.LATEXIC_CLI_DATA });
+const out = { health: await tex.health(), version: /^\d/.test(tex.version) };
+const good = await tex.compile({ 'main.tex': await readFile(`${dir}/good.tex`, 'utf8'), 'img/dot.png': await readFile(`${dir}/dot.png`) }, { log: true, synctex: true });
+Object.assign(out, { pdf: good.ok && String.fromCharCode(...good.pdf.slice(0, 5)) === '%PDF-', unicode: good.ok, picture: good.ok, log: good.log.length > 100, synctex: good.synctex.length > 20 });
+const bad = await tex.compileText(await readFile(`${dir}/bad.tex`, 'utf8'));
+Object.assign(out, { badOk: bad.ok, badFile: bad.problems[0].file, badLine: bad.problems[0].line, badPdf: bad.pdf !== null });
+out.folder = (await tex.compilePath(`${dir}/folder`)).main;
+out.file = (await tex.compilePath(`${dir}/two/other.tex`)).main;
+out.zip = (await tex.compilePath(`${dir}/project.zip`)).main;
+const cite = await tex.citations({ 'a.tex': '\\cite{x,nobody}', 'r.bib': '@misc{x, title={T}}\n@misc{z, title={U}}' });
+Object.assign(out, { missing: cite.citations.filter((c) => c.missing).map((c) => c.key), unused: cite.unused });
+out.headings = (await tex.outline({ 'main.tex': '\\documentclass{article}\\begin{document}\\section{One}\\subsection{Two}\\end{document}' }))['main.tex'].map((h) => h.title);
+out.tectonic = (await tex.engines()).some((e) => e.id === 'tectonic' && e.available);
+out.templates = (await tex.templates()).length > 5;
+out.letter = 'main.tex' in (await tex.template('letter')).files;
+out.noTemplate = await code(() => tex.template('no such'));
+out.noEngine = await code(() => tex.compileText('x', { engine: 'word' }));
+await tex.close();
+out.closed = (await code(() => tex.health())) === 0;
+console.log(JSON.stringify(out));

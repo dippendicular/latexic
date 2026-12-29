@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(conformance LANGUAGES CXX)
+add_subdirectory(../../cpp latexic)
+add_executable(conformance main.cpp)
+target_link_libraries(conformance PRIVATE latexic::latexic)

@@ -4,7 +4,7 @@ Chat with OpenAI's models about your document.
 
 ## What you need
 
-An API key from platform.openai.com. Press **Change key** to enter it. LaTeXic keeps it encrypted on this computer, and the extension itself never sees it. Use is billed by OpenAI to your account.
+An API key from platform.openai.com. Press **Change key** to enter it. LaTeXic keeps it encrypted on this computer and gives it to this extension only. It goes to OpenAI with your questions, and nowhere else. Use is billed by OpenAI to your account.
 
 ## How to use it
 

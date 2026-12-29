@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // The command line version: the same engine, templates and checks as the app, on files in ordinary folders.
-import { existsSync, readFileSync, watch as watchFolder } from 'node:fs';
+import { existsSync, watch as watchFolder } from 'node:fs';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CATEGORIES, DEFAULT_ENGINE, ENGINES, EngineError, InputError as Usage, TEMPLATES, checkCitations, createEngine, loadProject, readFolder } from './index.mjs';
 import { serveApi } from './http.mjs';
+import about from './package.json' with { type: 'json' };
 import { TOOLS, toolFor } from './runner.mjs';
 
 const dataDir = process.env.LATEXIC_CLI_DATA;
+
+const VERSION = about.version;
 
 const HELP = `Latexic: write, compile and check LaTeX from the command line
 
@@ -32,6 +35,7 @@ Options
       --online          With check: also look entries up in Crossref and DataCite
   -p, --port <number>   With serve: the port to use
       --host <address>  With serve: accept other computers too; needs LATEXIC_API_KEY
+      --attached        With serve, for programs that start it: print the address as JSON, and stop when their end closes
       --log             Also print the full TeX log
       --json            Print the result as JSON (compile, check, templates, tools, engines)
   -h, --help            Show this help
@@ -190,9 +194,19 @@ async function install(kind, names) {
 }
 
 async function serve(o) {
-  const port = Number(o.port ?? 4681);
+  const port = Number(o.port ?? (o.attached ? 0 : 4681));
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Usage('The port must be a number up to 65535.');
-  const server = await serveApi(createEngineForService(o), { port, host: o.host, key: process.env.LATEXIC_API_KEY || null });
+  const server = await serveApi(createEngineForService(o), { port, host: o.host, key: process.env.LATEXIC_API_KEY || null, ...(o.attached ? { maxBytes: 420e6 } : {}) });
+  if (o.attached) {
+    server.keepAliveTimeout = 0; // the program that started it may use a connection again after any time
+    // The input stays open as long as the other program lives, however it ends. So no engine is left behind.
+    const gone = new Promise((resolve) => { process.stdin.on('end', resolve).on('close', resolve).on('error', resolve).resume(); });
+    console.log(JSON.stringify({ url: `http://${o.host ?? '127.0.0.1'}:${server.address().port}`, version: VERSION }));
+    await gone;
+    server.close();
+    server.closeAllConnections();
+    return 0;
+  }
   console.log(`The Latexic engine is listening at http://${o.host ?? '127.0.0.1'}:${server.address().port}/v1/${process.env.LATEXIC_API_KEY ? ' and needs the key' : ' for programs on this computer'}`);
   return new Promise(() => {});
 }
@@ -217,11 +231,11 @@ async function start() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { output: { type: 'string', short: 'o' }, main: { type: 'string', short: 'm' }, engine: { type: 'string', short: 'e' }, engines: { type: 'string' }, log: { type: 'boolean' }, online: { type: 'boolean' }, port: { type: 'string', short: 'p' }, host: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+      options: { output: { type: 'string', short: 'o' }, main: { type: 'string', short: 'm' }, engine: { type: 'string', short: 'e' }, engines: { type: 'string' }, log: { type: 'boolean' }, online: { type: 'boolean' }, attached: { type: 'boolean' }, port: { type: 'string', short: 'p' }, host: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
     });
   } catch (e) { throw new Usage(e.message); }
   const { values, positionals: [name, ...args] } = parsed;
-  if (values.version) { console.log(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version); return 0; }
+  if (values.version) { console.log(VERSION); return 0; }
   if (values.help || !name || name === 'help') { console.log(HELP); return 0; }
   if (!Object.hasOwn(COMMANDS, name)) throw new Usage(`There is no command "${name}". Run "latexic --help" to see them.`);
   return COMMANDS[name](args, values);

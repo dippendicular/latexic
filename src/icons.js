@@ -13,6 +13,8 @@ export const ICONS = {
   panel: line('<path d="M4 4.500h16v15H4zM4 14.500h16"/>'),
   feedback: line('<path d="M4 5h16v11h-8.500L7 20v-4H4z"/>'),
   bug: line('<path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM8 12.500h8M12 12.500V19M9.500 6.500 8 4.500M14.500 6.500 16 4.500M8 10 4.500 8.500M16 10l3.500-1.500M8 14H4M16 14h4M8.500 17 5.500 19M15.500 17l3 2"/>'),
+  expand: line('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
+  collapse: line('<path d="m6 14 6-6 6 6"/>'),
   settings: line('<path d="M10.4 3.5h3.2l.5 2.4 1.7 1 2.3-.8 1.6 2.8-1.8 1.6v2l1.8 1.6-1.6 2.8-2.3-.8-1.7 1-.5 2.4h-3.2l-.5-2.4-1.7-1-2.3.8-1.6-2.8 1.8-1.6v-2L4.3 8.9l1.6-2.8 2.3.8 1.7-1z" transform="translate(0 .7)"/><circle cx="12" cy="12" r="2.8"/>'),
 };
 /** `svg` is the source of a picture; without one, the first letter of `name` stands in. */

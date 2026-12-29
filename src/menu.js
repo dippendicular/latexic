@@ -109,17 +109,46 @@ export function showMenu(anchor, items, { focus = true, side } = {}) {
 
 /** The menu bar. `menus` is a list of [name, () => items], asked again each time one opens. */
 export function createMenuBar(menus) {
+  let fits = menus.length; // how many have room; the others are in the menu at the end
+  const count = () => (fits < menus.length ? fits + 1 : fits);
+  const button = (n) => (n < fits ? bar.children[n] : more);
+  const itemsOf = (n) => (n < fits ? menus[n][1]() : menus.slice(fits).map(([label, items]) => ({ label, items })));
   const show = (i, focus) => {
-    const n = (i + menus.length) % menus.length;
-    showMenu(bar.children[n], menus[n][1](), { focus, side: (step) => show(n + step, true) });
+    const n = (i + count()) % count();
+    showMenu(button(n), itemsOf(n), { focus, side: (step) => show(n + step, true) });
   };
-  const shown = () => (open ? [...bar.children].indexOf(open.anchor) : -1);
+  const shown = () => (open ? (open.anchor === more ? fits : [...bar.children].indexOf(open.anchor)) : -1);
   const bar = h('nav.menubar', { role: 'menubar', 'aria-label': 'Menu' }, menus.map(([name], i) => h('button', {
     type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-menu': name.toLowerCase(),
     onclick: (e) => { if (shown() === i) closeMenu(); else show(i, e.detail === 0); },
     // Once one is open, pointing at another is enough.
     onpointerenter: (e) => { if (e.pointerType === 'mouse' && shown() >= 0 && shown() !== i) show(i, false); },
-    onkeydown: (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); show(i, true); } if (e.key === 'ArrowRight') bar.children[(i + 1) % menus.length].focus(); if (e.key === 'ArrowLeft') bar.children[(i - 1 + menus.length) % menus.length].focus(); },
+    onkeydown: (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); show(i, true); } if (e.key === 'ArrowRight') button((i + 1) % count()).focus(); if (e.key === 'ArrowLeft') bar.children[(i - 1 + menus.length) % menus.length].focus(); },
   }, name)));
+  const more = h('button', {
+    type: 'button', role: 'menuitem', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More menus', title: 'More menus', 'data-menu': 'more', hidden: true,
+    onclick: (e) => { if (shown() === fits) closeMenu(); else show(fits, e.detail === 0); }, onpointerenter: (e) => { if (e.pointerType === 'mouse' && shown() >= 0 && shown() !== fits) show(fits, false); },
+    onkeydown: (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); show(fits, true); } if (e.key === 'ArrowRight') button(0).focus(); if (e.key === 'ArrowLeft') button((fits - 1 + count()) % count()).focus(); },
+  }, '☰');
+  bar.append(more);
+  /** Shows as many menus as there is room for beside what else is in the row. */
+  function fit() {
+    const row = bar.parentElement;
+    if (!row?.clientWidth) return;
+    const list = [...bar.children].slice(0, menus.length);
+    for (const b of list) b.hidden = false;
+    more.hidden = false;
+    const style = getComputedStyle(row);
+    const others = [...row.children].filter((x) => x !== bar && x.offsetWidth);
+    const taken = others.reduce((n, x) => n + (x.matches('.find') ? (row.clientWidth < 700 ? 38 : 150) : x.offsetWidth), 0) + others.length * parseFloat(style.columnGap || 0);
+    let room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - taken;
+    const widths = list.map((b) => b.offsetWidth);
+    if (widths.reduce((a, b) => a + b, 0) <= room) fits = menus.length;
+    else { room -= more.offsetWidth; fits = 0; while (fits < menus.length && widths[fits] <= room) room -= widths[fits++]; if (fits < 2) fits = 0; }
+    list.forEach((b, i) => { b.hidden = i >= fits; });
+    more.hidden = fits === menus.length;
+  }
+  const sizes = new ResizeObserver(() => fit());
+  queueMicrotask(() => { if (bar.parentElement) { sizes.observe(bar.parentElement); for (const x of bar.parentElement.children) if (x !== bar && !x.matches('.find')) sizes.observe(x); } });
   return bar;
 }

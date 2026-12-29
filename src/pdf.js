@@ -39,10 +39,12 @@ export function createPdfView(parent, onState, onPick) {
   }
   const report = () => current && onState({ page: current.viewer.currentPageNumber, pages: current.viewer.pagesCount, scale: current.viewer.currentScale });
 
-  async function show(bytes) {
+  async function show(bytes, onPart) {
     const mine = ++turn;
     const task = open(bytes);
+    onPart?.(0.2);
     const doc = await task.promise;
+    onPart?.(0.6);
     if (mine !== turn) { task.destroy(); return; }
 
     const inner = h('div.pdfViewer');
@@ -63,6 +65,7 @@ export function createPdfView(parent, onState, onPick) {
 
     await new Promise((resolve) => {
       eventBus.on('pagesinit', () => {
+        onPart?.(0.8);
         viewer.spreadMode = modes.spread;
         viewer.scrollMode = modes.scroll;
         viewer.currentScaleValue = scale;

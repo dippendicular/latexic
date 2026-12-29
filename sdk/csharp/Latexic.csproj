@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Latexic</RootNamespace>
+    <PackageId>Latexic</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>LaTeXic contributors</Authors>
+    <Description>Compile LaTeX and Typst to PDF from .NET with the LaTeXic engine.</Description>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>latex;typst;pdf;compiler;tex</PackageTags>
+    <RepositoryUrl>https://github.com/dippendicular/latexic</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="engine.mjs" LogicalName="engine.mjs" />
+    <None Include="README.md" Pack="true" PackagePath="" Condition="Exists('README.md')" />
+  </ItemGroup>
+</Project>

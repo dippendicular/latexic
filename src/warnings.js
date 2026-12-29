@@ -144,7 +144,7 @@ export function drawGroups(groups, on) {
       h('summary', {}, h('strong', {}, g.title), h('span.count', {}, String(g.items.length)), h('span.grow')),
       g.why || g.fixes.length ? h('div.group-about', {}, h('p', {}, g.why), g.fixes.map((f) => h(`button${f === g.best ? '.suggested' : ''}`, { type: 'button', title: f.about ?? '', 'data-fix': g.id, onclick: () => on.apply(f) }, f.label))) : null,
       g.items.slice(0, 100).map(({ problem: p, name, fixes }) => h('div.problem-row', {}, h(`button.problem.${kindOf(p)}`, { type: 'button', disabled: !p.file, onclick: () => on.goto(p) }, h('span', { title: p.message }, name ? `${name}: ${short(p.message)}` : short(p.message)), p.file ? h('small', {}, `${p.file}, line ${p.line}`) : null),
-        fixes.map((f) => h('button.quiet', { type: 'button', onclick: () => (f.cite ? on.cite(f.cite) : on.apply(f)) }, f.label)))));
+        fixes.filter((f) => !f.cite || on.cite).map((f) => h('button.quiet', { type: 'button', onclick: () => (f.cite ? on.cite(f.cite) : on.apply(f)) }, f.label)))));
     return box;
   });
 }

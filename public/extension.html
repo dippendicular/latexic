@@ -31,7 +31,7 @@ addEventListener('message', function start(e) {
   const waiting = new Map();
   const listeners = {};
   const commands = new Map();
-  const hearing = new Map(); // what an AI service says while it answers
+  const hearing = new Map(); // answers that arrive piece by piece
   let count = 0;
   const call = (method, ...args) => new Promise((resolve, reject) => { const id = ++count; waiting.set(id, { resolve, reject }); port.postMessage({ id, method, args }); });
   const farewells = [];
@@ -58,18 +58,33 @@ addEventListener('message', function start(e) {
     insert: (text) => call('insert', text),
     terminal: (command, title) => call('terminal', command, title),
     image: (name, bytes, options) => call('image', name, bytes, options),
-    ai: Object.freeze({
-      status: (provider) => call('aiStatus', provider), setKey: (provider) => call('aiKey', provider), stop: (id) => call('aiStop', id),
-      ask({ id = crypto.randomUUID(), ...question }, onText) { hearing.set(id, onText); return call('aiAsk', { id, ...question }).finally(() => hearing.delete(id)); },
-      pull({ id = crypto.randomUUID(), ...what }, onProgress) { hearing.set(id, onProgress); return call('aiPull', { id, ...what }).finally(() => hearing.delete(id)); },
+    /** Passwords and API keys, encrypted by the system. No other extension can read them. */
+    secrets: Object.freeze({
+      get: (name) => call('secretGet', name), set: (name, value) => call('secretSet', name, value), delete: (name) => call('secretSet', name, null),
+      /** Asks the person for one and keeps it, if `check(value)` does not throw. Gives false when they changed their mind. */
+      async ask(name, { label, check } = {}) { const v = await call('secretAsk', name, label); if (v === null) return false; if (v) await check?.(v); await call('secretSet', name, v || null); return true; },
     }),
     openLink: (url) => call('openLink', url),
-    async fetch(url, options) { const r = await call('fetch', url, options); return Object.freeze({ ...r, ok: r.status >= 200 && r.status < 300, json: () => JSON.parse(r.text) }); },
+    /** With `onText` the answer arrives piece by piece. `signal` stops it, as with the fetch of a browser. */
+    async fetch(url, { onText, signal, ...options } = {}) {
+      signal?.throwIfAborted();
+      const id = onText || signal ? crypto.randomUUID() : undefined;
+      let all = '';
+      if (id) hearing.set(id, onText ?? ((text) => { all += text; }));
+      const stop = () => call('fetchStop', id);
+      signal?.addEventListener('abort', stop);
+      try {
+        const r = await call('fetch', url, { ...options, id });
+        signal?.throwIfAborted();
+        const text = all || r.text;
+        return Object.freeze({ ...r, text, ok: r.status >= 200 && r.status < 300, json: () => JSON.parse(text) });
+      } finally { hearing.delete(id); signal?.removeEventListener('abort', stop); }
+    },
     git: Object.freeze(Object.fromEntries(['status', 'init', 'diff', 'log', 'show', 'stage', 'unstage', 'commit', 'push', 'pull', 'branch', 'switch'].map((what) => [what, (args) => call('git', what, args)]))),
   });
   port.onmessage = ({ data: m }) => {
     if (m.reply) { const w = waiting.get(m.reply); waiting.delete(m.reply); if (m.error) w?.reject(new Error(m.error)); else w?.resolve(m.value); return; }
-    if (m.event === 'ai') { hearing.get(m.value.id)?.(m.value.text ?? m.value); return; }
+    if (m.event === 'text') { hearing.get(m.value.id)?.(m.value.text); return; }
     if (m.event === 'ping') { port.postMessage({ pong: true }); return; }
     // It is being switched off: everybody gets to finish, then the page goes.
     if (m.event === 'dispose') { Promise.allSettled(farewells.map(async (fn) => fn())).then((all) => { for (const r of all) if (r.reason) report(r.reason); port.postMessage({ disposed: true }); }); return; }

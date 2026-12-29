@@ -223,7 +223,10 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
     }
   }
 
-  const zipped = (files, info) => new Response(writeZip({ ...files, 'latexic-info.json': new TextEncoder().encode(JSON.stringify(info)) }, 0));
+  const zipped = (files, info) => {
+    const bytes = writeZip({ ...files, 'latexic-info.json': new TextEncoder().encode(JSON.stringify(info)) }, 0);
+    return new Response(bytes, { headers: { 'content-length': String(bytes.length) } }); // the window shows how much has come
+  };
   async function answer(request, url) {
     const op = url.searchParams.get('op');
     const id = url.searchParams.get('id') ?? '';

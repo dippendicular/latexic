@@ -1,17 +1,19 @@
 // Every setting: its default, what it is called and what it can be. The window is drawn from this list.
 import { h } from './ui.js';
+import { PARTS } from './coreparts.js';
 import { readJson } from './jsonc.js';
 import { SHORTCUTS, commandFor, keysFor, keysOf, showKeys, validShortcuts } from './shortcuts.js';
 import { validProfile } from './profile.js';
 import { PAGES, validPage, validTheme } from './theme.js';
 
 export const DEFAULTS = {
-  theme: 'system', accent: 'blue', darkStyle: 'navy', zoom: 1, motion: 'system', uiFont: 'fira', outline: true, toolbar: true, statusBar: true, startup: 'start', density: 'normal', corners: 'round', contrast: false, pdfSide: 'right',
+  theme: 'system', accent: 'blue', darkStyle: 'navy', zoom: 1, motion: 'system', uiFont: 'fira', outline: true, menuBar: true, toolbar: true, statusBar: true, startup: 'start', density: 'normal', corners: 'round', contrast: false, pdfSide: 'right',
   codeFont: 'default', codeSize: 14, codeLine: 1.5, codeColours: 'standard', palette: 'latexic', customTheme: null, timer: true, timerIdle: 3, wordCount: 'manuscript', numbers: true, wrap: true, activeLine: true, brackets: true, complete: true, indent: 2, codeSpell: false,
   keys: 'standard', ruler: 0, blink: true, ligatures: false, spaces: 'none', matchBrackets: true, sameWords: true, pastEnd: false, indentTab: false,
   openIn: 'last', mode: 'code', visualSize: 17, visualWidth: 760, visualFont: 'serif', visualSpell: true, showCode: false, visualLine: 1.55, visualAlign: 'left', visualColours: 'app', visualCustom: null, citeText: 'author',
-  auto: true, typstHere: false, mergeExperiment: false, delay: 150, compileOnOpen: true, compileOnSave: true, warnings: true, limit: 15, logOnError: false,
+  auto: true, typstHere: false, delay: 150, compileOnOpen: true, compileOnSave: true, warnings: true, limit: 15, logOnError: false,
   pdfZoom: 'page-width', pdfDark: false, pdfSpread: 0, pdfScroll: 0, pdfJump: true, pdfName: 'project',
+  visualEditor: true, citationCheck: true, documentDetails: true,
   versionEvery: -1, versionKeep: 200, author: '', profile: {}, online: false, email: '', paper: 'template', docSize: 'template', fileSort: 'name', recentSort: 'date', shortcuts: {}, tasks: {},
   files: 240, preview: 46,
 };
@@ -39,6 +41,7 @@ const sections = (on) => [
     choice('corners', 'Corners', { round: 'Rounded', square: 'Square' }),
     onOff('contrast', 'Stronger contrast', 'Clearer lines and brighter small text.'),
     choice('motion', 'Animations', { system: 'Same as the system', off: 'Off' }),
+    onOff('menuBar', 'Menus', 'The row with File, Edit, Search, Compile and Save. The arrow at the right of the tabs does the same.'),
     onOff('toolbar', 'Formatting buttons', 'The row above the editor with Section, Bold, Equation and so on.'),
     onOff('statusBar', 'Status bar', 'The row at the bottom with the panel, what was saved and the time.'),
     onOff('outline', 'Outline', 'The headings of the document, under the file list.'),
@@ -64,7 +67,7 @@ const sections = (on) => [
     onOff('indentTab', 'Indent with tabs', 'One tab, as wide as the number above.'),
     onOff('codeSpell', 'Check spelling', 'LaTeX commands are underlined too.'),
   ] },
-  { id: 'visual', title: 'Visual editor', items: [
+  on.visual && { id: 'visual', title: 'Visual editor', items: [
     choice('openIn', 'Open documents in', { last: 'The editor used last', code: 'Code', visual: 'Visual' }),
     { ...choice('visualColours', 'Colours of the page', { app: 'Same as the window', ...Object.fromEntries(Object.entries(PAGES).map(([k, p]) => [k, p.name])), custom: 'My colours' }, 'Only here, not in the rest of the window or the PDF. Also in the toolbar.'), redraw: true },
     { custom: 'page', label: 'My colours for the page', words: 'custom theme hex code text heading link background', when: (p) => p.visualColours === 'custom' },
@@ -106,7 +109,7 @@ const sections = (on) => [
     { key: 'email', label: 'Your email', type: 'text', help: 'Filled in too, and kept only in LaTeXic on this device.' },
     choice('paper', 'Paper', { template: 'As in the template', a4paper: 'A4', letterpaper: 'US Letter' }, 'For articles, reports, books and letters. Journals and slides keep their own.'),
     choice('docSize', 'Text size', { template: 'As in the template', '10pt': '10 pt', '11pt': '11 pt', '12pt': '12 pt' }, 'For the same kinds of documents.'),
-    onOff('online', 'Look citations up online', 'When you check a citation, its title and authors are sent to Crossref, DataCite and OpenAlex.'),
+    on.citations && onOff('online', 'Look citations up online', 'When you check a citation, its title and authors are sent to Crossref, DataCite and OpenAlex.'),
   ] },
   on.programs && { id: 'programs', title: 'Programs', items: [{ custom: 'tools', label: 'Languages and packages', words: 'python node install' }, { custom: 'trust', label: 'Permission to run programs', words: 'trust security' }] },
   { id: 'keys', title: 'Keyboard', items: [{ custom: 'keys', label: 'Shortcuts', words: 'hotkey ctrl' }] },
@@ -118,7 +121,7 @@ const COLOUR = '"#rrggbb"';
 /** What each setting is called and can be: key -> { label, help, section, options, what, fine(value) }. */
 export function schema() {
   const all = {};
-  for (const s of sections({ desktop: true, programs: true, all: true })) for (const { key, label, help, options, type, min, max } of s.items) {
+  for (const s of sections({ desktop: true, programs: true, visual: true, citations: true, all: true })) for (const { key, label, help, options, type, min, max } of s.items) {
     if (!key) continue;
     const list = options ?? (type === 'colours' ? Object.entries(ACCENTS) : type === 'text' ? null : type === 'range' ? null : [[true, 'On'], [false, 'Off']]);
     all[key] = {
@@ -130,7 +133,7 @@ export function schema() {
   all.customTheme = { label: 'My colours', help: 'Used when "palette" is "custom".', section: 'Appearance', what: `{ "light": { "bg": ${COLOUR}, … }, "dark": { … } }`, fine: (v) => v === null || validTheme(v) };
   all.visualCustom = { label: 'My colours for the page', help: 'Used when "visualColours" is "custom".', section: 'Visual editor', what: `{ "page": ${COLOUR}, "around": …, "text": …, "headings": …, "links": … }`, fine: (v) => v === null || validPage(v) };
   all.profile = { label: 'Your profile', help: 'Easier to change on the first screen. Kept on this device.', section: 'You and new documents', what: '{ "username": …, "role": …, "affiliation": …, "field": …, "orcid": …, "scholar": …, "github": …, "linkedin": …, "website": … }', fine: validProfile };
-  all.mergeExperiment = { label: 'Merging experiment', help: 'For development. Also keeps projects in a form that can be merged; see docs/ARCHITECTURE.md.', section: 'Files and versions', what: 'true, false', fine: (v) => typeof v === 'boolean' };
+  for (const p of PARTS) all[p.setting] = { label: p.name, help: `An essential extension. ${p.lose}`, section: 'Extensions', what: 'true, false', fine: (v) => typeof v === 'boolean' };
   all.shortcuts = { label: 'Keyboard shortcuts', help: `Your own keys, such as { "compile": "Ctrl+B" }. "" switches one off. Names: ${Object.keys(SHORTCUTS).join(', ')}.`, section: 'Keyboard', what: '{ "name": "Ctrl+Shift+K" }', fine: validShortcuts };
   all.tasks = { label: 'Tasks', help: 'The commands of each project, from the Tasks menu of the terminal. They run programs, so do not copy them from strangers.', section: 'Programs', what: '{ "project": { "list": […] } }', fine: isObject };
   return all;

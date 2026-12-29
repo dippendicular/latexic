@@ -1,13 +1,14 @@
 // What extension.json can say, and which versions of the extension API this program has.
 
 /** Goes up in the second number when something is added, and in the first when something that extensions use changes. */
-export const API_VERSION = '1.2';
+export const API_VERSION = '1.3';
 export const PERMISSIONS = {
-  read: 'Read the files of the open project', write: 'Change the files of the open project', notify: 'Show notifications', terminal: 'Ask to run commands in the terminal', git: 'Use Git in the folder of the open project', link: 'Open web pages in your browser', ai: 'Ask the AI services that you set up, with your account', network: 'Send and receive data on the internet',
+  read: 'Read the files of the open project', write: 'Change the files of the open project', notify: 'Show notifications', terminal: 'Ask to run commands in the terminal', git: 'Use Git in the folder of the open project', link: 'Open web pages in your browser', secrets: 'Keep passwords and API keys, encrypted and for itself only', network: 'Send and receive data on the internet',
 };
 /** Which permission a call needs. A call that is not here needs none. */
-export const NEEDS = { files: 'read', read: 'read', document: 'read', write: 'write', insert: 'write', image: 'write', bytes: 'read', pdf: 'read', newProject: 'write', notify: 'notify', terminal: 'terminal', openLink: 'link', aiStatus: 'ai', aiKey: 'ai', aiAsk: 'ai', aiPull: 'ai', aiStop: 'ai', fetch: 'network', git: 'git' };
-export const CATEGORIES = { references: 'References', writing: 'Writing', figures: 'Figures', data: 'Data and code', ai: 'AI', tools: 'Tools' };
+export const NEEDS = { files: 'read', read: 'read', document: 'read', write: 'write', insert: 'write', image: 'write', bytes: 'read', pdf: 'read', newProject: 'write', notify: 'notify', terminal: 'terminal', openLink: 'link', secretGet: 'secrets', secretSet: 'secrets', secretAsk: 'secrets', fetch: 'network', git: 'git' };
+/** In the order in which they are listed. "essential" is for the parts of LaTeXic itself (coreparts.js). */
+export const CATEGORIES = { essential: 'Essential', references: 'Research and sources', writing: 'Writing and checks', publishing: 'Publishing and review', figures: 'Diagrams and figures', data: 'Data and code', ai: 'AI assistants', tools: 'Workspace tools' };
 const SITE = /^(?:[a-z0-9-]+\.)+[a-z0-9-]+$|^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 
 /** Why something made for version `wanted` of the API cannot run here, or null when it can. */
@@ -38,6 +39,7 @@ export function readManifest(text) {
   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(m?.id ?? '')) throw new Error('extension.json needs an "id" of small letters, digits and "-".');
   if (typeof m.name !== 'string' || !m.name.trim()) throw new Error('extension.json needs a "name".');
   const permissions = [...new Set(m.permissions ?? [])];
+  if (permissions.includes('ai')) throw new Error('The "ai" permission is gone. Extensions ask AI services themselves now, with "secrets" for the key and "network" and "hosts" for the service. Ask its author for a new version.');
   const unknown = permissions.find((p) => !Object.hasOwn(PERMISSIONS, p));
   if (unknown) throw new Error(`"${unknown}" is not a permission. There are: ${Object.keys(PERMISSIONS).join(', ')}.`);
   if (m.place !== undefined && !['side', 'bottom'].includes(m.place)) throw new Error('"place" in extension.json is "side" or "bottom".');
@@ -48,7 +50,7 @@ export function readManifest(text) {
     id: m.id, place: m.place ?? 'side', name: m.name.trim().slice(0, 60), version: String(m.version ?? '1.0.0').slice(0, 20), api: String(m.api ?? '1.0').slice(0, 20), about: String(m.description ?? '').slice(0, 300), author: String(m.author ?? '').slice(0, 80), permissions, desktop: m.desktop === true, off: m.enabled === false,
     // Without a list of sites, "network" means any site that lets a web page ask it.
     hosts: m.hosts === undefined ? null : hosts, frames,
-    category: Object.hasOwn(CATEGORIES, m.category ?? '') ? m.category : 'tools', keywords: list(m, 'keywords', (v) => v.length <= 40, 'is a list of words.'),
+    category: Object.hasOwn(CATEGORIES, m.category ?? '') && m.category !== 'essential' ? m.category : 'tools', keywords: list(m, 'keywords', (v) => v.length <= 40, 'is a list of words.'),
   };
 }
 /** The address of the page that an extension runs in. It carries which sites the page may contact. */

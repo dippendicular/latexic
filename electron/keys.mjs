@@ -1,4 +1,4 @@
-// Keeps API keys, encrypted by the operating system for this user (DPAPI on Windows, the Keychain on a Mac).
+// Keeps the passwords and API keys of extensions, encrypted by the operating system for this user (DPAPI on Windows, the Keychain on a Mac).
 import { readFile, rename, writeFile } from 'node:fs/promises';
 
 export function createKeys({ file, safeStorage }) {
@@ -25,6 +25,10 @@ export function createKeys({ file, safeStorage }) {
         await writeFile(`${file}.new`, JSON.stringify(all));
         await rename(`${file}.new`, file);
       }));
+    },
+    /** Forgets everything whose name begins with this. */
+    async clear(start) {
+      for (const id of new Set([...memory.keys(), ...Object.keys(await read())])) if (id.startsWith(start)) await this.set(id, null);
     },
   };
 }

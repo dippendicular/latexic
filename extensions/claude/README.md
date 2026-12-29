@@ -4,7 +4,7 @@ Chat with Claude, by Anthropic, about your document.
 
 ## What you need
 
-An account at the Claude Console and an API key from there. Press **Change key** to enter it. LaTeXic keeps the key encrypted on this computer, and the extension itself never sees it. Use is billed by Anthropic to your account.
+An account at the Claude Console and an API key from there. Press **Change key** to enter it. LaTeXic keeps the key encrypted on this computer and gives it to this extension only. It goes to Anthropic with your questions, and nowhere else. Use is billed by Anthropic to your account.
 
 ## How to use it
 

@@ -1,0 +1,11 @@
+{
+  "health": true, "version": true,
+  "pdf": true, "unicode": true, "picture": true, "log": true, "synctex": true,
+  "badOk": false, "badFile": "main.tex", "badLine": 3, "badPdf": true,
+  "folder": "paper.tex", "file": "other.tex", "zip": "main.tex",
+  "missing": ["nobody"], "unused": ["z"],
+  "headings": ["One", "Two"],
+  "tectonic": true, "templates": true, "letter": true,
+  "noTemplate": 404, "noEngine": "UNKNOWN_ENGINE",
+  "closed": true
+}

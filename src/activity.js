@@ -1,6 +1,8 @@
 // The bar at the left with its views beside it, and the panel at the bottom.
 import { h } from './ui.js';
 import { ICONS, icon } from './icons.js';
+import { showMenu } from './menu.js';
+import { arrange, move, ungroup } from './sidelayout.js';
 
 /** A short form of a status text for the corner of an icon: "Checker: 40" is 40, "Work 24:10" is 24, "• 3 ideas" only a dot. */
 export function badgeOf(text) {
@@ -12,36 +14,101 @@ export function badgeOf(text) {
 }
 
 /**
+ * Views and tabs are added while the program is still being read, and the one that was open the last time is shown at once.
+ * What it does then may need parts of the program that come later, so it is told after that.
+ */
+const tell = (x, on, adding) => { if (!x.toggled) return; if (adding) setTimeout(() => { if (x.on === on) x.toggled(on); }); else x.toggled(on); };
+
+/**
  * `shown()` is the id of the view that is open, or null; `choose(id)` is called with the one that was pressed.
  * Views stay in the page when they are away, because moving or hiding a frame would start it again.
  */
-export function createSide({ shown, choose, settings }) {
+/** `layout()` is the order of the icons (sidelayout.js), and `setLayout` keeps another one. */
+export function createSide({ shown, choose, settings, layout = () => [], setLayout = () => {} }) {
   const list = h('div.activity-list', { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Side views' });
   const bar = h('nav.activity', { 'aria-label': 'Views' }, list, h('button.activity-item', { type: 'button', id: 'settings-work', title: 'Settings (Ctrl+,)', 'aria-label': 'Settings', onclick: settings }, icon(ICONS.settings)));
   const side = h('aside.side');
   const views = new Map();
-  function draw() {
+  const ids = () => [...views.keys()];
+  const nameOf = (id) => views.get(id).title;
+  const change = (next) => { setLayout(next); place(); };
+  const put = (what, target, where) => change(move(layout(), ids(), what, target, where));
+  /** The icons in their order. Those that share a place are one button with a menu. */
+  function place() {
+    groups.clear();
+    list.replaceChildren(...arrange(layout(), ids()).map((x) => {
+      if (!Array.isArray(x)) return views.get(x).button;
+      const badge = h('span.badge.dot', { hidden: true });
+      const open = () => { const r = button.getBoundingClientRect(); showMenu({ x: r.right + 2, y: r.top }, [...x.map((id) => ({ label: [nameOf(id), views.get(id).badge.textContent].filter(Boolean).join('  '), svg: views.get(id).svg, checked: shown() === id || undefined, run: () => choose(id) })), '-', ...moves(x)]); };
+      const button = h('button.activity-item.activity-group', { type: 'button', 'aria-haspopup': 'menu', 'data-group': x.join(' '), title: x.map(nameOf).join(', '), 'aria-label': `Group: ${x.map(nameOf).join(', ')}`, onclick: open, oncontextmenu: (e) => { e.preventDefault(); open(); } },
+        h('span.activity-tiles', {}, x.slice(0, 4).map((id) => icon(views.get(id).svg, nameOf(id)))), badge);
+      draggable(button, () => x);
+      groups.set(button, { ids: x, badge });
+      return button;
+    }));
+    draw();
+  }
+  const groups = new Map(); // button -> { ids, badge }
+  /** The same by keyboard and on a touch screen, from the menu of an icon. */
+  const moves = (what) => {
+    const all = arrange(layout(), ids());
+    const at = all.findIndex((x) => [x].flat().includes(what[0]));
+    const first = (x) => [x].flat()[0];
+    const others = all.filter((_x, i) => i !== at);
+    return [
+      { label: 'Move up', disabled: at === 0, run: () => put(what, first(all[at - 1]), 'before') }, { label: 'Move down', disabled: at === all.length - 1, run: () => put(what, first(all[at + 1]), 'after') },
+      { label: 'Group with', items: others.map((x) => ({ label: [x].flat().map(nameOf).join(', '), svg: views.get(first(x)).svg, run: () => put(what, first(x), 'into') })) },
+      ...(what.length > 1 ? [{ label: 'Take out of the group', items: what.map((id) => ({ label: nameOf(id), svg: views.get(id).svg, run: () => put([id], what.find((o) => o !== id), 'after') })) }, { label: 'Take the group apart', run: () => change(ungroup(layout(), ids(), what[0])) }] : []),
+      '-', { label: 'Usual order', disabled: !layout().length, run: () => change([]) },
+    ];
+  };
+  let dragged = null;
+  const clear = () => { for (const b of list.children) b.classList.remove('drop-before', 'drop-after', 'drop-into'); };
+  const draggable = (button, what) => {
+    button.draggable = true;
+    button.addEventListener('dragstart', (e) => { dragged = what(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-latexic-icon', dragged.join(' ')); button.classList.add('dragged'); });
+    button.addEventListener('dragend', () => { dragged = null; button.classList.remove('dragged'); clear(); });
+  };
+  /** Where a drop would go: near the edge of an icon beside it, in the middle together with it. */
+  const spot = (e) => {
+    const button = e.target.closest?.('.activity-item') ?? list.lastElementChild;
+    if (!dragged || !button) return null;
+    const target = groups.get(button)?.ids[0] ?? button.dataset.view;
+    if (dragged.includes(target)) return null;
+    const r = button.getBoundingClientRect();
+    const part = list.offsetWidth > list.offsetHeight ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+    return { button, target, where: part < 0.28 ? 'before' : part > 0.72 ? 'after' : 'into' };
+  };
+  list.addEventListener('dragover', (e) => { if (!dragged) return; clear(); const s = spot(e); if (!s) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; s.button.classList.add(`drop-${s.where}`); });
+  list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) clear(); });
+  list.addEventListener('drop', (e) => { const s = spot(e); if (!s) return; e.preventDefault(); e.stopPropagation(); const what = dragged; clear(); put(what, s.target, s.where); });
+  function draw(adding = false) {
     const now = shown();
+    for (const [button, g] of groups) {
+      button.classList.toggle('on', g.ids.includes(now));
+      g.badge.hidden = g.ids.every((id) => views.get(id).badge.hidden);
+    }
     for (const [id, v] of views) {
       const on = id === now;
       v.button.classList.toggle('on', on);
       v.button.setAttribute('aria-selected', String(on));
-      if (v.on !== on) { v.on = on; v.view.classList.toggle('away', !on); v.view.inert = !on; v.toggled?.(on); }
+      if (v.on !== on) { v.on = on; v.view.classList.toggle('away', !on); v.view.inert = !on; tell(v, on, adding); }
     }
   }
   return {
-    bar, side, draw,
+    bar, side, draw: () => draw(),
     /** `body` fills the view; `head` are buttons beside its title. `toggled(on)` follows it coming and going. */
     add(id, { title, svg, body, head = [], toggled, keys }) {
       const badge = h('span.badge', { hidden: true });
-      const button = h('button.activity-item', { type: 'button', role: 'tab', 'data-view': id, title: keys ? `${title} (${keys})` : title, 'aria-label': title, onclick: () => choose(id) }, icon(svg ?? ICONS[id], title), badge);
+      const button = h('button.activity-item', { type: 'button', role: 'tab', 'data-view': id, title: keys ? `${title} (${keys})` : title, 'aria-label': title, onclick: () => choose(id), oncontextmenu: (e) => { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY }, moves([id])); } }, icon(svg ?? ICONS[id], title), badge);
+      draggable(button, () => [id]);
       const view = h('section.side-view.away', { 'aria-label': title, 'data-side': id, inert: true }, h('div.side-head', {}, h('h2', {}, title), ...head), body);
-      views.set(id, { title, button, badge, view, toggled, on: false, keys });
-      list.append(button);
+      views.set(id, { title, svg: svg ?? ICONS[id], button, badge, view, toggled, on: false, keys });
       side.append(view);
-      draw();
+      draw(true);
+      place();
     },
-    remove(id) { const v = views.get(id); if (!v) return; views.delete(id); v.button.remove(); v.view.remove(); },
+    remove(id) { const v = views.get(id); if (!v) return; views.delete(id); v.view.remove(); place(); },
     has: (id) => views.has(id),
     badge(id, text, title = '') {
       const v = views.get(id);
@@ -49,6 +116,7 @@ export function createSide({ shown, choose, settings }) {
       const short = badgeOf(text);
       v.badge.textContent = short;
       v.badge.hidden = !short;
+      if (groups.size) draw();
       v.button.title = [v.keys ? `${v.title} (${v.keys})` : v.title, text, title].filter(Boolean).join('\n');
       v.button.setAttribute('aria-label', text && text !== v.title ? `${v.title}, ${text}` : v.title);
     },

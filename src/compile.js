@@ -1,9 +1,8 @@
 // Sends the project to the compile service of LaTeXic itself: the one in this app, or the server that this page came from.
 // Nothing else is ever asked to compile it. Its progress comes back line by line.
+import { fromBase64 } from './base64.js';
 import { api, readLines } from './api.js';
 import { writeZip } from 'latexic-engine/archive.mjs';
-
-const fromBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export async function compileProject(project, { onProgress, onStep, onPreview, minutes }) {
   const query = new URLSearchParams({ id: project.id, main: project.main, limit: minutes, ...(project.engine ? { engine: project.engine } : {}) });

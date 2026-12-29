@@ -3,7 +3,6 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine } from 'latexic-engine';
-import { createAI } from '../server/ai/index.mjs';
 import { createExtensionFolders } from '../server/extensions.mjs';
 import { createHandler } from '../server/handler.mjs';
 import { createPrograms } from '../server/programs.mjs';
@@ -29,7 +28,6 @@ let window;
 let engine;
 let control;
 let terminal;
-let ai;
 
 function createWindow() {
   window = new BrowserWindow({
@@ -78,10 +76,9 @@ if (!app.requestSingleInstanceLock()) {
     terminal = createTerminals({ folderOf: disk.folderOf });
     // Beside the program where it is installed; inside the app on a Mac, where nothing may be added next to it.
     const shipped = app.isPackaged ? [path.join(process.resourcesPath, '..', 'extensions'), path.join(process.resourcesPath, 'extensions')].find((d) => existsSync(d)) ?? '' : path.join(root, 'extensions');
-    const extensions = createExtensionFolders({ shipped, own: path.join(app.getPath('userData'), 'extensions') });
-    ai = createAI({ keys: createKeys({ file: path.join(app.getPath('userData'), 'keys.json'), safeStorage }) });
+    const extensions = createExtensionFolders({ shipped, own: path.join(app.getPath('userData'), 'extensions'), keys: createKeys({ file: path.join(app.getPath('userData'), 'keys.json'), safeStorage }) });
     const handle = createHandler({
-      distDir: process.env.LATEXIC_DIST ?? path.join(root, 'dist'), engine, control, disk, terminal, extensions, ai, git: createGit({ folderOf: disk.folderOf }), settings: createSettingsFile({ file: path.join(app.getPath('userData'), 'settings.json'), reveal: (f) => shell.showItemInFolder(f) }), programs: createPrograms({ runner: engine.programs, folderOf: disk.folderOf }),
+      distDir: process.env.LATEXIC_DIST ?? path.join(root, 'dist'), engine, control, disk, terminal, extensions, git: createGit({ folderOf: disk.folderOf }), settings: createSettingsFile({ file: path.join(app.getPath('userData'), 'settings.json'), reveal: (f) => shell.showItemInFolder(f) }), programs: createPrograms({ runner: engine.programs, folderOf: disk.folderOf }),
       shell: {
         openPath: (dir) => { mkdirSync(dir, { recursive: true }); return shell.openPath(dir); }, theme: (t) => { nativeTheme.themeSource = ['light', 'dark'].includes(t) ? t : 'system'; },
         zoom: (z) => { if (z >= 0.5 && z <= 3) window?.webContents.setZoomFactor(z); },
@@ -92,5 +89,5 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     createWindow();
   });
-  app.on('window-all-closed', () => { control?.stop(); terminal?.stop(); ai?.stopAll(); (engine?.close() ?? Promise.resolve()).finally(() => app.quit()); });
+  app.on('window-all-closed', () => { control?.stop(); terminal?.stop(); (engine?.close() ?? Promise.resolve()).finally(() => app.quit()); });
 }

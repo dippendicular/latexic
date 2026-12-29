@@ -1,0 +1,9 @@
+{
+  "name": "latexic/latexic",
+  "description": "Compile LaTeX and Typst to PDF from PHP with the LaTeXic engine. The PHP package is in sdk/php.",
+  "type": "library",
+  "license": "AGPL-3.0-only",
+  "keywords": ["latex", "typst", "pdf", "compiler", "tex"],
+  "require": { "php": ">=8.1", "ext-json": "*" },
+  "autoload": { "psr-4": { "Latexic\\": "sdk/php/src/" } }
+}

@@ -2,13 +2,14 @@
 // another; the text itself is taken over as it is. What cannot be carried over is told. Nothing here changes the paper it was given.
 const CLASSES = { article: 'plain', IEEEtran: 'ieee', acmart: 'acm', elsarticle: 'elsevier', llncs: 'springer', 'sn-jnl': 'sn' };
 const oneLine = (s) => s.replace(/%.*$/gm, '').replace(/\s+/g, ' ').trim();
-const dropCommands = (s, names, most = 1) => { let out = s; for (const c of commands(s, names, most).reverse()) out = out.slice(0, c.at) + out.slice(c.end); return out; };
+/** Takes commands out with what they hold. One inside another goes with it, so it must not be cut twice. */
+const dropCommands = (s, names, most = 1) => { let out = ''; let from = 0; for (const c of commands(s, names, most)) if (c.at >= from) { out += s.slice(from, c.at); from = c.end; } return out + s.slice(from); };
 const argOf = (s, name) => commands(s, name)[0]?.args[0] ?? '';
 /** Splits at \and, which must not be part of \anderson. */
 const splitAnd = (s) => s.split(/\\and(?![a-zA-Z])|\\And(?![a-zA-Z])|\\AND(?![a-zA-Z])/).map((x) => x.trim()).filter(Boolean);
 const lines = (s) => s.split(/\\\\(?:\[[^\]]*\])?|\n\s*\n/).map((x) => oneLine(x).replace(/^,|,$/g, '').trim()).filter(Boolean);
 const MAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const bare = (s) => oneLine(dropCommands(dropCommands(s, 'thanks|orcidID|orcidlink|orcid|corref|fnref|cortext|inst|email|ead|url'), 'textbf|textit|large|normalsize').replace(/\\(?:large|small|normalsize|bfseries|itshape|centering)\b|\$\^\{?[^$]*\}?\$|\\textsuperscript\{[^{}]*\}|[{}]/g, ' ')).replace(/~/g, ' ').replace(/\s+,/g, ',').trim();
+const bare = (s) => oneLine(dropCommands(s, 'thanks|orcidID|orcidlink|orcid|corref|fnref|cortext|inst|email|ead|url').replace(/\\(?:textbf|textit|textsc|emph|texttt|textrm|mbox)(?![a-zA-Z])/g, '').replace(/\\(?:large|small|normalsize|bfseries|itshape|centering)\b|\$\^\{?[^$]*\}?\$|\\textsuperscript\{[^{}]*\}|[{}]/g, ' ')).replace(/~/g, ' ').replace(/\s+,/g, ',').replace(/(?:\s*\\\\)+\s*$/, '').trim();
 
 /** Title, authors, abstract, keywords, the body and the preamble of a paper. `text` has no comments. */
 function readPaper(text) {
@@ -22,7 +23,7 @@ function readPaper(text) {
   const front = preamble + inside;
   const authors = [];
   const notes = [];
-  const abstract = (between(front, 'abstract') ?? holds(front, 'abstract'))?.text.trim() ?? '';
+  const abstract = (between(front, 'abstract') ?? holds(front, 'abstract'))?.text ?? '';
   const keywords = ((between(front, 'keywords?') ?? between(front, 'IEEEkeywords') ?? holds(front, 'keywords?'))?.text ?? '').split(/\\sep\b|[,;]|\\and\b|\\textperiodcentered|·/).map((k) => bare(k).replace(/\.$/, '')).filter(Boolean);
   const list = commands(front, 'author');
   const mailOf = (s) => MAIL.exec(s.replace(/\\_/g, '_'))?.[0] ?? '';
@@ -74,7 +75,7 @@ function readPaper(text) {
   for (const env of ['abstract', 'keywords?', 'IEEEkeywords', 'highlights', 'graphicalabstract', 'CCSXML', 'teaserfigure']) { const m = new RegExp(`\\\\begin\\{${env}\\}[\\s\\S]*?\\\\end\\{(?:${env})\\}`).exec(body); if (m) { body = body.slice(0, m.index) + body.slice(m.index + m[0].length); if (/high|graph|CCS|teaser/.test(env)) notes.push(`"${env}" was left out. The other class has no place for it.`); } }
   if (cls === 'elsarticle') body = body.replace(/\\begin\{frontmatter\}|\\end\{frontmatter\}/g, '');
   body = dropCommands(body, 'title|author|affiliation|affil|address|ead|email|orcid|cortext|fntext|institute|authorrunning|titlerunning|date|keywords|abstract|ccsdesc|shortauthors|journal|pagestyle|thispagestyle|markboth|bmhead', 1).replace(/\\(?:maketitle|IEEEpeerreviewmaketitle|IEEEoverridecommandlockouts|linenumbers|tableofcontents|newpageafter|raggedbottom)(?![a-zA-Z])/g, '');
-  return { cls, kind, options: dc?.options ?? '', title: oneLine(dropCommands(argOf(front, 'title'), 'thanks|tnoteref')), authors, abstract, keywords, preamble, body: body.replace(/^\s*\n/, '').replace(/\n{3,}/g, '\n\n').trimEnd(), notes };
+  return { cls, kind, options: dc?.options ?? '', title: oneLine(dropCommands(argOf(front, 'title'), 'thanks|tnoteref')), authors, abstract: dropCommands(abstract, 'keywords').trim(), keywords, preamble, body: body.replace(/^\s*\n/, '').replace(/\n{3,}/g, '\n\n').trimEnd(), notes };
 }
 
 const initial = (n) => n.split(/\s+/).at(-1);
@@ -90,7 +91,7 @@ const TARGETS = {
   },
   acm: {
     name: 'ACM conference (acmart)', head: '\\documentclass[sigconf]{acmart}', style: 'ACM-Reference-Format', columns: 2, has: ['natbib', 'hyperref', 'amsmath', 'amssymb', 'graphicx', 'booktabs', 'geometry', 'caption', 'microtype', 'fontenc', 'inputenc', 'xcolor'], without: /^(cite|geometry|titlesec|authblk|fancyhdr|times|newtxmath|newtxtext|mathptmx|lmodern)$/, theorems: /^(theorem|lemma|corollary|proposition|conjecture|definition|example)$/,
-    front: (p) => `\\title{${p.title}}\n${p.authors.map((a) => { const [inst, ...rest] = (a.places[0] ?? '').split(/,\s*/); return `\\author{${a.name}}\n${a.orcid ? `\\orcid{${a.orcid}}\n` : ''}\\affiliation{%\n  \\institution{${inst}}\n  \\city{${rest.at(-2) ?? ''}}\n  \\country{${rest.at(-1) ?? ''}}}\n${a.email ? `\\email{${a.email}}\n` : ''}`; }).join('\n')}\n\\begin{document}\n\n\\begin{abstract}\n${p.abstract}\n\\end{abstract}\n${p.keywords.length ? `\n\\keywords{${p.keywords.join(', ')}}\n` : ''}\n\\maketitle\n`,
+    front: (p) => `\\title{${p.title}}\n${p.authors.map((a) => { const all = (a.places[0] ?? '').split(/,\s*/); const rest = all.splice(Math.max(1, all.length - 2)); const inst = all.join(', '); return `\\author{${a.name}}\n${a.orcid ? `\\orcid{${a.orcid}}\n` : ''}\\affiliation{%\n  \\institution{${inst}}\n  \\city{${rest.at(-2) ?? ''}}\n  \\country{${rest.at(-1) ?? ''}}}\n${a.email ? `\\email{${a.email}}\n` : ''}`; }).join('\n')}\n\\begin{document}\n\n\\begin{abstract}\n${p.abstract}\n\\end{abstract}\n${p.keywords.length ? `\n\\keywords{${p.keywords.join(', ')}}\n` : ''}\n\\maketitle\n`,
     notes: () => ['The ACM asks for CCS concepts (\\begin{CCSXML} and \\ccsdesc) and for the rights that it sends you. Add them by hand.', 'City and country of each author were taken from the last two parts of the affiliation. Look at them.'],
   },
   elsevier: {
@@ -105,6 +106,8 @@ const TARGETS = {
   },
 };
 const FROM_CLASS = { ieee: /\\(IEEE[a-zA-Z]+)/g, acm: /\\(settopmatter|setcopyright|copyrightyear|acm[A-Z]\w*|received|Description|begin\{acks\}|begin\{sidebar\}|begin\{marginfigure\})/g, elsevier: /\\(bibliographystyle\{model[^}]*\}|begin\{highlights\}|tnotetext|nonumnote|tnotemark)/g, springer: /\\(orcidID|index|toctitle|tocauthor)/g, sn: /\\(bmhead|backmatter|begin\{appendices\}|botrule|jyear)/g };
+
+const BROUGHT = { acm: ['amsmath', 'graphicx', 'booktabs', 'xcolor', 'hyperref'], elsevier: ['graphicx'] };
 
 /** `texts` as readDocument gives them. Gives { files: { path: text }, report: [{ level, text }], paper }. The first file is the main one. */
 function convertPaper(texts, to) {
@@ -128,6 +131,8 @@ function convertPaper(texts, to) {
     pre = pre.slice(0, c.at) + (kept.length ? `\\usepackage${c.options === null ? '' : `[${c.options}]`}{${kept.join(',')}}` : '') + pre.slice(c.end);
   }
   if (target.theorems) for (const c of commands(pre, 'newtheorem', 2).reverse()) if (target.theorems.test((c.args[0] ?? '').trim())) { const line = pre.indexOf('\n', c.at); pre = pre.slice(0, c.at) + pre.slice(line < 0 ? c.end : line); tell('info', `The class has "${c.args[0]}" itself, so your definition of it was left out.`); }
+  // What the old class brought along has to be asked for now.
+  for (const n of BROUGHT[paper.kind] ?? []) if (paper.kind !== to && !target.has.includes(n) && !target.without?.test(n) && !commands(pre, 'usepackage').some((c) => c.args[0]?.split(',').some((x) => x.trim() === n))) pre += `\n\\usepackage{${n}}`;
   if (/\\newtheorem|\\theoremstyle/.test(pre) && to === 'springer') pre = pre.replace(/\\theoremstyle\{[^{}]*\}/g, '');
   const fix = (s) => {
     let out = s;

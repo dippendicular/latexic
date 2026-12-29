@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "api": "1.1",
   "description": "Checks your paper against the limits and sections that your journal asks for.",
-  "category": "writing",
+  "category": "publishing",
   "keywords": ["submission", "word limit", "guidelines", "anonymous"],
   "permissions": ["read"],
   "enabled": false,

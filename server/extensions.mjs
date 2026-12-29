@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 /** Only these count as part of the program, even when somebody puts a folder beside them. */
-const COMES_WITH = ['pomodoro', 'checker', 'words', 'codex', 'lucidchart', 'claude', 'openai', 'llama', 'arxiv', 'semantic-scholar', 'languagetool', 'grammarly', 'jupyter', 'matlab', 'mermaid', 'drawio', 'git', 'datasets', 'journal', 'notation', 'reviews'];
+const COMES_WITH = ['pomodoro', 'checker', 'words', 'codex', 'lucidchart', 'claude', 'openai', 'llama', 'arxiv', 'semantic-scholar', 'languagetool', 'grammarly', 'jupyter', 'matlab', 'mermaid', 'drawio', 'git', 'datasets', 'journal', 'notation', 'reviews', 'results', 'publish', 'integrity'];
 const NOT_EXTENSIONS = ['lib', 'sdk'];
 const FILES = { 'extension.json': 1e5, 'main.js': 2e6, 'icon.svg': 5e4, 'README.md': 3e5 };
 const MAX_ANSWER = 1e7;
@@ -29,14 +29,14 @@ export function allowedAddress(address, hosts) {
   });
 }
 /** Asks a site and follows it only to places that are allowed as well. Nothing about the person or the project is added. */
-async function askSite(address, { method = 'GET', headers = {}, body, allowed }) {
+async function askSite(address, { method = 'GET', headers = {}, body, allowed, signal, onText }) {
   let to = address;
   for (let hop = 0; hop < 5; hop++) {
     if (!allowed(to)) throw new Error(`This extension may not contact ${URL.canParse(to) ? new URL(to).host : 'that address'}.`);
     const { hostname, protocol } = new URL(to);
     // A public name can point into the home network. Only what is named as localhost may be there.
     if (protocol === 'https:' && (await lookup(hostname, { all: true })).some((a) => isPrivate(a.address))) throw new Error(`${hostname} is not a public site.`);
-    const r = await fetch(to, { method, headers, body: ['GET', 'HEAD'].includes(method) ? undefined : body, redirect: 'manual', signal: AbortSignal.timeout(30000) });
+    const r = await fetch(to, { method, headers, body: ['GET', 'HEAD'].includes(method) ? undefined : body, redirect: 'manual', signal: signal ?? AbortSignal.timeout(30000) });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
       const next = new URL(r.headers.get('location'), to).href;
       if (new URL(next).origin !== new URL(to).origin) for (const k of Object.keys(headers)) if (/^(authorization|x-api-key)$/i.test(k)) delete headers[k];
@@ -44,17 +44,32 @@ async function askSite(address, { method = 'GET', headers = {}, body, allowed })
       if ([301, 302, 303].includes(r.status)) { method = 'GET'; body = undefined; }
       continue;
     }
+    const about = { status: r.status, type: r.headers.get('content-type') ?? '', wait: Number(r.headers.get('retry-after')) || 0 };
+    // An answer that arrives piece by piece, such as that of a language model, may take as long as it wants. What went wrong comes in one piece.
+    if (onText && r.ok) {
+      const text = new TextDecoder();
+      for await (const part of r.body ?? []) if (onText(text.decode(part, { stream: true })) === false) break;
+      return { ...about, bytes: Buffer.alloc(0) };
+    }
     const parts = [];
     let size = 0;
     for await (const part of r.body ?? []) { size += part.length; if (size > MAX_ANSWER) throw new Error('The answer of this site is too large.'); parts.push(part); }
-    return { status: r.status, type: r.headers.get('content-type') ?? '', wait: Number(r.headers.get('retry-after')) || 0, bytes: Buffer.concat(parts) };
+    return { ...about, bytes: Buffer.concat(parts) };
   }
   throw new Error('This site keeps sending the request elsewhere.');
 }
 const cleanHeaders = (h) => Object.fromEntries(Object.entries(h && typeof h === 'object' ? h : {}).filter(([k, v]) => /^[a-z0-9-]{1,60}$/i.test(k) && !/^(host|cookie|origin|referer|connection|content-length|transfer-encoding|proxy-.*|sec-.*)$/i.test(k) && typeof v === 'string' && !/[\r\n]/.test(v)).slice(0, 20));
 
-/** `shipped` is the folder next to the program, `own` one that can be written (left out on a shared server). */
-export function createExtensionFolders({ shipped, own = null }) {
+const LONGEST_REQUEST = 5e6;
+const LONGEST_SECRET = 5000;
+
+/**
+ * `shipped` is the folder next to the program, `own` one that can be written (left out on a shared server).
+ * `keys` keeps secrets encrypted: get(name), set(name, value or null), clear(start), and `lasting`, whether they are still there after a restart.
+ */
+export function createExtensionFolders({ shipped, own = null, keys = null }) {
+  const running = new Map(); // requests that are answered piece by piece, by their id
+  const manifestOf = async (folder, mine) => JSON.parse(await part(place(folder, mine === true), 'extension.json'));
   const place = (folder, mine) => {
     if (typeof folder !== 'string' || !/^[\w][\w. -]{0,80}$/.test(folder) || /\.\./.test(folder) || (mine && !own)) throw new Error('There is no such extension.');
     return path.join(mine ? own : shipped, folder);
@@ -99,15 +114,39 @@ export function createExtensionFolders({ shipped, own = null }) {
       await rm(path.join(own, id), { recursive: true, force: true });
       await rename(temp, path.join(own, id));
     },
-    async remove(folder) { if (own) await rm(place(folder, true), { recursive: true, force: true }); },
-    /** A request that an extension makes. What it may contact is read from its own extension.json, not from the request. */
-    async ask({ folder, own: mine, url, method, headers, body }) {
+    async remove(folder) { if (!own) return; await rm(place(folder, true), { recursive: true, force: true }); await keys?.clear(`own/${folder}/`); },
+    /** Reads a password or API key of one extension, or keeps it when there is a `value` (null forgets it). Each extension has only its own. */
+    async secret({ folder, own: mine, name, value }) {
+      if (!keys) throw new Error('Passwords and keys can only be kept in the desktop app.');
+      if (!(await manifestOf(folder, mine)).permissions?.includes('secrets')) throw new Error('This extension has no "secrets" permission.');
+      if (typeof name !== 'string' || !/^[\w.-]{1,40}$/.test(name)) throw new Error('A secret needs a name of letters and digits.');
+      const id = `${mine === true ? 'own' : 'shipped'}/${folder}/${name}`;
+      // Until version 0.4 LaTeXic itself asked the AI services, and kept their keys under the name of the service.
+      const old = mine !== true && name === 'key' ? folder : null;
+      if (value === undefined) return { value: await keys.get(id) ?? (old && await keys.get(old)) ?? null, lasting: keys.lasting };
+      if (value !== null && (typeof value !== 'string' || !value || value.length > LONGEST_SECRET)) throw new Error('This secret cannot be kept.');
+      await keys.set(id, value);
+      if (old && await keys.get(old)) await keys.set(old, null);
+      return { lasting: keys.lasting };
+    },
+    stop(id) { running.get(id)?.abort(); },
+    /** A request that an extension makes. What it may contact is read from its own extension.json, not from the request. With an `id` the answer goes to `onText` as it arrives. */
+    async ask({ folder, own: mine, url, method, headers, body, id }, onText) {
       if (!own) throw new Error('Extensions cannot use the internet through this server.');
-      const m = JSON.parse(await part(place(folder, mine === true), 'extension.json'));
+      const m = await manifestOf(folder, mine);
       if (!m.permissions?.includes('network')) throw new Error('This extension has no "network" permission.');
       if (!Array.isArray(m.hosts)) throw new Error('extension.json has to name the sites in "hosts".');
-      const r = await askSite(String(url), { method: ['POST', 'PUT', 'DELETE', 'HEAD'].includes(method) ? method : 'GET', headers: cleanHeaders(headers), body: typeof body === 'string' ? body.slice(0, 2e6) : undefined, allowed: (a) => allowedAddress(a, m.hosts) });
-      return { status: r.status, type: r.type, wait: r.wait, text: r.bytes.toString('utf8') };
+      if (typeof body === 'string' && body.length > LONGEST_REQUEST) throw new Error('This request is too large.');
+      if (id && running.has(id)) throw new Error('This was asked already.');
+      const stop = id ? new AbortController() : null;
+      if (stop) running.set(id, stop);
+      try {
+        const r = await askSite(String(url), { method: ['POST', 'PUT', 'DELETE', 'HEAD'].includes(method) ? method : 'GET', headers: cleanHeaders(headers), body: typeof body === 'string' ? body : undefined, allowed: (a) => allowedAddress(a, m.hosts), signal: stop?.signal, onText });
+        return { status: r.status, type: r.type, wait: r.wait, text: r.bytes.toString('utf8') };
+      } catch (e) {
+        if (stop?.signal.aborted) return { stopped: true };
+        throw e.name === 'TimeoutError' ? new Error('This site does not answer.') : e.cause ? new Error('This site cannot be reached.') : e;
+      } finally { if (stop) running.delete(id); }
     },
     /** A file of a marketplace: its list, or a zip from the same site. */
     async market(address) {

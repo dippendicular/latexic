@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "latexic"
+dynamic = ["version"]
+description = "Compile LaTeX and Typst to PDF from Python with the LaTeXic engine."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+keywords = ["latex", "typst", "pdf", "compiler", "tex", "bibtex"]
+
+[project.optional-dependencies]
+node = ["nodejs-wheel-binaries>=22"]
+
+[project.urls]
+Source = "https://github.com/dippendicular/latexic"
+
+[tool.setuptools]
+packages = ["latexic"]
+[tool.setuptools.package-data]
+latexic = ["py.typed", "engine.mjs"]
+[tool.setuptools.dynamic]
+version = { attr = "latexic.__version__" }

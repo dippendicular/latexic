@@ -28,10 +28,10 @@ export async function list() {
   return [...outside, ...inside.filter((p) => !ids.has(p.id))].sort((a, b) => b.updated - a.updated);
 }
 /** Call this right after a click, because the browser may have to ask for permission. */
-export async function load(id) {
+export async function load(id, onPart) {
   if (!disk.desktop && folders && await dirs.home() && await dirs.usable('', true)) await moveOut();
   if (!inFolder(id)) return store.loadProject(id);
-  return { ...await folders.loadProject(id), trusted: trusted().has(id) };
+  return { ...await folders.loadProject(id, onPart), trusted: trusted().has(id) };
 }
 /** Resolves to the names of files whose copy from another program was kept beside them. */
 export async function save(p) {

@@ -21,8 +21,8 @@ const text = (status, body) => new Response(body, { status, headers: { 'content-
 
 const json = (value) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
-/** `control`, `shell`, `disk`, `terminal`, `programs`, `extensions`, `ai`, `settings` and `git` are optional: without them those features are switched off. */
-export function createHandler({ distDir, engine, control, shell, disk, terminal, programs, extensions, ai, settings, git }) {
+/** `control`, `shell`, `disk`, `terminal`, `programs`, `extensions`, `settings` and `git` are optional: without them those features are switched off. */
+export function createHandler({ distDir, engine, control, shell, disk, terminal, programs, extensions, settings, git }) {
   const runner = engine.programs;
   /** Answers with one JSON object per line while `work(send)` runs. */
   function streamed(work) {
@@ -30,7 +30,7 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
     return new Response(new ReadableStream({
       async start(controller) {
         let open = true;
-        const send = (o) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(o)}\n`)); } catch { open = false; } };
+        const send = (o) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(o)}\n`)); } catch { open = false; } return open; };
         try { await work(send); } catch (e) { send({ type: 'end', code: null, error: e.message }); }
         try { controller.close(); } catch { /* The client has gone. */ }
       },
@@ -40,9 +40,6 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
   async function api(request, url) {
     const post = request.method === 'POST';
     if (terminal && /^\/api\/terminal(\/|$)/.test(url.pathname)) return terminal(request, url);
-    if (ai && url.pathname.startsWith('/api/ai/')) {
-      try { const r = await ai.answer(request, url, streamed); if (r) return r; } catch (e) { return text(400, e.message); }
-    }
     if (programs && url.pathname.startsWith('/api/programs/')) {
       try { const r = await programs(request, url, streamed); if (r) return r; } catch (e) { return text(400, e.message); }
     }
@@ -58,7 +55,7 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
         return json({});
       } break;
       case 'POST /api/zoom': if (shell) { shell.zoom((await request.json()).zoom); return json({}); } break;
-      case 'GET /api/features': return json({ code: !!runner, terminal: !!terminal, programs: !!programs, ai: !!ai, git: !!git, control: control ? control.status() : null });
+      case 'GET /api/features': return json({ code: !!runner, terminal: !!terminal, programs: !!programs, git: !!git, control: control ? control.status() : null });
       case 'GET /api/engines': return json(await engine.engines({ refresh: url.searchParams.has('refresh') }));
       case 'POST /api/control': if (control) { control.set((await request.json()).on === true); return json(control.status()); } break;
       case 'GET /api/extensions': if (extensions) return json(await extensions.list()); break;
@@ -66,7 +63,13 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
         const what = url.pathname.split('/').pop();
         try { return json({ [what]: await extensions[what](url.searchParams.get('folder'), url.searchParams.has('own')) }); } catch (e) { return text(404, e.message); }
       } break;
-      case 'POST /api/extensions/ask': if (extensions) { try { return json(await extensions.ask(await request.json())); } catch (e) { return text(400, e.name === 'TimeoutError' ? 'This site does not answer.' : e.cause ? 'This site cannot be reached.' : e.message); } } break;
+      case 'POST /api/extensions/ask': if (extensions) {
+        const body = await request.json();
+        if (body.id) return streamed(async (send) => send({ type: 'end', answer: await extensions.ask(body, (part) => send({ type: 'text', text: part })) }));
+        try { return json(await extensions.ask(body)); } catch (e) { return text(400, e.message); }
+      } break;
+      case 'POST /api/extensions/stop': if (extensions) { extensions.stop(String((await request.json()).id)); return json({}); } break;
+      case 'POST /api/extensions/secret': if (extensions) { try { return json(await extensions.secret(await request.json())); } catch (e) { return text(400, e.message); } } break;
       case 'POST /api/extensions/market': if (extensions) { try { return new Response(await extensions.market((await request.json()).url), { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } }); } catch (e) { return text(400, e.cause ? 'The marketplace cannot be reached.' : e.message); } } break;
       case 'POST /api/extensions': if (extensions) {
         const body = await request.json();

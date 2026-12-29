@@ -19,12 +19,15 @@ const DARK = '--dark';
  * Extensions live in folders: those next to the program came with LaTeXic, those of the user are in a folder of their own.
  * On a server that is shared, what the user installs stays in the browser instead.
  */
-export function createExtensions({ host, desktop, side, bottom, show, changed }) {
+export function createExtensions({ host, desktop, side, bottom, show, changed, parts = [] }) {
   // id -> { manifest, folder, own, builtIn, stamp, svg, on, data, revoked: [], agreed: [], stopped, log: [], broken, and code and readme when it is kept in the browser }
   const installed = new Map();
   const live = new Map(); // id -> { frame, port, commands, open, asked, silent, closing }
   const saved = new Map(); // what is remembered of each, also of those that are not there now
   const ending = new Map(); // id -> the promise of an extension that is being switched off
+  /** The parts of LaTeXic itself (coreparts.js), in the form of an extension. */
+  const own = () => parts.map((p) => ({ manifest: { ...readManifest(JSON.stringify({ id: p.id, name: p.name, description: p.about, keywords: p.keywords, api: API_VERSION })), category: 'essential' }, part: true, canOpen: !!p.view, builtIn: true, own: false, svg: p.svg, readme: p.readme, on: p.on(), data: {}, revoked: [], agreed: [], log: [] }));
+  const isPart = (id) => parts.find((p) => p.id === id);
   let writable = false;
   let work = Promise.resolve(); // reading the folders happens one after the other
   const ask = (body) => api('extensions', { body }).then((r) => r.json()).then((r) => { if (!r.ok) throw new Error(r.error ?? 'This could not be saved.'); });
@@ -36,6 +39,9 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
   const can = (x, permission) => x.manifest.permissions.includes(permission) && !x.revoked.includes(permission);
   /** Why it cannot be switched on, or null. */
   const blocked = (x) => x.broken ?? apiProblem(x.manifest.api) ?? (x.manifest.desktop && !desktop ? 'It only works in the desktop app.' : null);
+
+  /** Whoever took the old "ai" permission away from an extension did not want it to ask an AI service. That stays so. */
+  const revokedOf = (s) => (s?.revoked ?? []).map((p) => (p === 'ai' ? 'network' : p));
 
   /** Looks at the folders again: what is new, changed, gone or broken. */
   const read = async () => {
@@ -59,7 +65,7 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
       const before = installed.get(id);
       if (before && before.stamp === f.stamp && before.folder === f.folder && (before.broken ?? null) === broken) continue;
       const s = saved.get(id);
-      const x = { manifest, text: f.text, folder: f.folder, own: f.own, builtIn: f.builtIn, stamp: f.stamp, svg: f.icon, readme: f.readme, broken, on: false, data: s?.data ?? {}, revoked: s?.revoked ?? [], agreed: s?.agreed ?? (s?.on ? manifest.permissions : []), stopped: s?.stopped ?? null, log: before?.log ?? [] };
+      const x = { manifest, text: f.text, folder: f.folder, own: f.own, builtIn: f.builtIn, stamp: f.stamp, svg: f.icon, readme: f.readme, broken, on: false, data: s?.data ?? {}, revoked: revokedOf(s), agreed: s?.agreed ?? (s?.on ? manifest.permissions : []), stopped: s?.stopped ?? null, log: before?.log ?? [] };
       // What somebody else put in the folder waits until it is turned on, and so does one that wants more than before.
       const more = !x.builtIn && manifest.permissions.some((p) => !x.agreed.includes(p));
       x.on = !broken && !more && (s?.on ?? (x.builtIn && !manifest.off));
@@ -171,11 +177,11 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
       else it.port.postMessage({ event: 'ping' });
     }
   }, LIMITS.every);
-  const stopAsking = (id, a) => { api('ai/stop', { body: { id: `${id}:${a}` } }).catch(() => {}); };
+  const stopAsking = (id, a) => { api('extensions/stop', { body: { id: `${id}:${a}` } }).catch(() => {}); };
   const send = (id, event, value) => live.get(id)?.port?.postMessage({ event, value });
   const places = (id) => (installed.get(id).manifest.place === 'bottom' ? bottom : side);
   /** Opens or closes the window of an extension. */
-  const open = (id, want = true) => { if (live.has(id) && live.get(id).open !== want) show(`ext:${id}`, want, installed.get(id).manifest.place); };
+  const open = (id, want = true) => { const p = isPart(id); if (p) { if (p.on() && p.view) show(p.view, want, 'side'); return; } if (live.has(id) && live.get(id).open !== want) show(`ext:${id}`, want, installed.get(id).manifest.place); };
 
   async function answer(id, it, m) {
     const x = installed.get(id);
@@ -209,6 +215,10 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     return Object.fromEntries(list.map(([p, v]) => [p, typeof v === 'string' ? encode(v) : new Uint8Array(v.buffer ?? v, v.byteOffset ?? 0, v.byteLength)]));
   };
   const text = (s, max = 200) => String(s ?? '').slice(0, max);
+  const secret = (x, name, value) => {
+    if (!desktop) throw new Error('Passwords and keys can only be kept in the desktop app.');
+    return getJson('extensions/secret', { body: { folder: x.folder, own: x.own, name: text(name, 40), value } });
+  };
   const methods = {
     command(_x, it, id, title) { it.commands.set(text(id), text(title)); changed(); },
     status(x, _it, label, title) { const id = `ext:${x.manifest.id}`; if (x.manifest.place === 'bottom') bottom.label(id, text(label, 40), text(title)); else side.badge(id, text(label, 40), text(title)); },
@@ -250,28 +260,18 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
       if (!(bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes))) throw new Error('The picture must be an ArrayBuffer or Uint8Array.');
       return host.image(text(name, 100).replace(/[\\/:*?"<>|]+/g, '-'), bytes, { insert: insert === true, caption: text(caption, 500) });
     },
-    aiStatus: (_x, _it, provider) => getJson('ai/status', { body: { provider: text(provider, 40) } }),
-    /** LaTeXic asks for the key itself, so that the extension never sees it. */
-    async aiKey(_x, _it, provider) {
-      const about = await getJson('ai/status', { body: { provider: text(provider, 40) } });
-      const input = h('input', { id: 'ai-key', type: 'password', autocomplete: 'off', spellcheck: false });
-      const has = about.ready || about.hasKey;
-      const r = await dialog({ title: `API key for ${about.name}`, message: 'It is kept encrypted on this computer and only sent to this service. Extensions cannot read it.', ok: 'Save', body: h('div.field', {}, h('label', { htmlFor: 'ai-key' }, 'API key'), input, has ? h('small', {}, 'Leave it empty to remove the key that is there.') : null), onOpen: () => input.focus() });
-      if (!r || (!input.value.trim() && !has)) return false;
-      const { lasting } = await getJson('ai/key', { body: { provider: text(provider, 40), key: input.value } });
-      toast(!input.value.trim() ? 'The key was removed.' : lasting ? `${about.name} is ready.` : `${about.name} is ready. This computer cannot store keys safely, so it is asked again next time.`);
-      return true;
+    async secretGet(x, _it, name) { return (await secret(x, name)).value; },
+    async secretSet(x, _it, name, value = null) { await secret(x, name, value); },
+    /** Asks the person for a password or key. Gives what was typed, '' when the kept one is to be removed, or null when they changed their mind. */
+    async secretAsk(x, _it, name, label) {
+      const { value: has, lasting } = await secret(x, name);
+      const input = h('input', { id: 'secret', type: 'password', autocomplete: 'off', spellcheck: false });
+      const r = await dialog({
+        title: x.manifest.name, ok: 'Save', message: `LaTeXic ${lasting ? 'keeps it encrypted on this computer' : 'keeps it until you close the app, because this computer cannot store it safely,'} and gives it only to this extension.`,
+        body: h('div.field', {}, h('label', { htmlFor: 'secret' }, text(label, 60) || 'Password'), input, has ? h('small', {}, 'Leave it empty to remove the one that is there.') : null),
+      });
+      return !r || (!input.value.trim() && !has) ? null : input.value.trim();
     },
-    aiAsk(x, it, { id, provider, model, system, messages }) {
-      it.asked.add(id);
-      return stream('ai/ask', { id: `${x.manifest.id}:${id}`, provider, model, system, messages }, (m) => send(x.manifest.id, 'ai', { id, text: m.text })).finally(() => it.asked.delete(id));
-    },
-    async aiPull(x, it, { id, provider, model }) {
-      if (!x.builtIn && !(await confirmDialog(`Let "${x.manifest.name}" download a model?`, text(model), 'Download'))) throw new Error('Not allowed.');
-      it.asked.add(id);
-      return stream('ai/pull', { id: `${x.manifest.id}:${id}`, provider, model }, (m) => send(x.manifest.id, 'ai', { id, status: m.status, done: m.done })).finally(() => it.asked.delete(id));
-    },
-    aiStop: (x, _it, id) => stopAsking(x.manifest.id, id),
     async openLink(x, _it, address) {
       const url = URL.canParse(address) ? new URL(address) : null;
       if (url?.protocol !== 'https:') throw new Error('Only addresses that start with https:// can be opened.');
@@ -280,10 +280,14 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
       host.openLink(url.href);
     },
     /** Goes through LaTeXic, which lets it reach only the sites that are named in its extension.json. */
-    async fetch(x, _it, url, { method = 'GET', headers = {}, body } = {}) {
+    async fetch(x, it, url, { method = 'GET', headers = {}, body, id } = {}) {
       if (!writable || x.code !== undefined) throw new Error('This works in the desktop app and when LaTeXic runs on this computer.');
-      return getJson('extensions/ask', { body: { folder: x.folder, own: x.own, url: text(url, 8000), method: text(method, 10), headers, body: body === undefined ? undefined : String(body) } });
+      const request = { folder: x.folder, own: x.own, url: text(url, 8000), method: text(method, 10), headers, body: body === undefined ? undefined : String(body) };
+      if (!id) return getJson('extensions/ask', { body: request });
+      it.asked.add(id);
+      return stream('extensions/ask', { ...request, id: `${x.manifest.id}:${id}` }, (m) => send(x.manifest.id, 'text', { id, text: m.text })).then((r) => r.answer).finally(() => it.asked.delete(id));
     },
+    fetchStop: (x, _it, id) => stopAsking(x.manifest.id, id),
     async git(x, _it, what, args = {}) {
       if (!x.builtIn && !/^(status|diff|log|show)$/.test(what) && !(await confirmDialog(`Let "${x.manifest.name}" change the repository?`, `git ${text(what, 20)} ${text(JSON.stringify(args), 600)}`, 'Allow'))) throw new Error('Not allowed.');
       return host.git(text(what, 20), args);
@@ -301,7 +305,7 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     const wrong = apiProblem(manifest.api);
     if (wrong) throw new Error(`"${manifest.name}" cannot be installed. ${wrong}`);
     const before = installed.get(manifest.id);
-    if (before?.own === false) throw new Error(`"${manifest.id}" is the name of an extension that comes with LaTeXic. Choose another "id".`);
+    if (before?.own === false || isPart(manifest.id)) throw new Error(`"${manifest.id}" is the name of an extension that comes with LaTeXic. Choose another "id".`);
     if ((!before || manifest.permissions.some((p) => !before.agreed.includes(p))) && !(await agree(manifest, `Install "${manifest.name}"?`, 'Install'))) return null;
     const [code, svg, readme] = ['main.js', 'icon.svg', 'README.md'].map((n) => (files[n] ? decode(files[n]) : null));
     await stop(manifest.id);
@@ -314,6 +318,14 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     return manifest.id;
   }
   async function toggle(id, on) {
+    const p = isPart(id);
+    if (p) {
+      if (p.on() === on) return true;
+      if (!on && !(await confirmDialog(`Turn "${p.name}" off?`, `It is an essential part of LaTeXic, and most people keep it on. ${p.lose} You can turn it on again here at any time.`, 'Turn off'))) return false;
+      await p.set(on);
+      changed();
+      return true;
+    }
     const x = installed.get(id);
     if (!x || (on && blocked(x))) return false;
     if (on && x.own && x.manifest.permissions.some((p) => !x.agreed.includes(p))) {
@@ -345,7 +357,7 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     return true;
   }
   const view = createExtensionView({
-    desktop, all: () => [...installed.values()].map((x) => ({ ...x, id: x.manifest.id, problem: blocked(x) ?? x.stopped, blocked: !!blocked(x), commands: [...(live.get(x.manifest.id)?.commands.values() ?? [])] })), writable: () => writable,
+    desktop, all: () => [...own(), ...installed.values()].map((x) => ({ ...x, id: x.manifest.id, problem: blocked(x) ?? x.stopped, blocked: !!blocked(x), commands: [...(live.get(x.manifest.id)?.commands.values() ?? [])] })), writable: () => writable,
     add, toggle, reload, allow, drop, rescan, newProject: host.newProject, open,
     reset: async (id) => { const x = installed.get(id); await stop(id); x.data = {}; await keep(); await start(id); },
     openFolder: () => ask({ open: true }),
@@ -358,6 +370,8 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
   return {
     body: view.body, head: view.head, details: view.details,
     load: async () => { looked = Date.now(); await rescan(); },
+    /** Something else changed a part. */
+    redraw: () => view.draw(),
     /** The view came on screen. */
     shown() { looked = Date.now(); rescan(); },
     add, open,

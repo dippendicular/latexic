@@ -1,0 +1,16 @@
+[package]
+name = "latexic"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Compile LaTeX and Typst to PDF from Rust with the LaTeXic engine."
+license = "AGPL-3.0-only"
+repository = "https://github.com/dippendicular/latexic"
+readme = "README.md"
+keywords = ["latex", "typst", "pdf", "tex", "compiler"]
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "3"

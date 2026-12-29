@@ -1,4 +1,5 @@
 // Running the project's programs, and the window for tools and packages.
+import { fromBase64 } from './base64.js';
 import { unzipSync } from 'fflate';
 import { h, dialog, toast } from './ui.js';
 import { api, getJson, stream } from './api.js';
@@ -18,7 +19,7 @@ export const stopJob = (id) => api('stop', { body: { id } }).catch(() => {});
 /** Runs one file. Resolves to { code, stopped, seconds, files } where files are new or changed ones. */
 export async function runFile(id, main, zip, onOutput) {
   const r = await stream(`run?${new URLSearchParams({ id, main })}`, zip, output(onOutput));
-  return { ...r, files: r.files ? unzipSync(Uint8Array.from(atob(r.files), (c) => c.charCodeAt(0))) : {} };
+  return { ...r, files: r.files ? unzipSync(fromBase64(r.files)) : {} };
 }
 
 /** The package a failed program was missing, as { kind, name }, or null. */

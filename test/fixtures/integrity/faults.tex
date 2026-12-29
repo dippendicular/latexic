@@ -1,0 +1,44 @@
+\documentclass{article}
+\usepackage{booktabs,siunitx}
+\newcommand{\best}{91.4}
+\begin{document}
+\title{Reading Fundus Images with Small Networks}
+\begin{abstract}
+We present RetinaLite, a small convolutional neural network (CNN) for screening. In a study with 260 patients, RetinaLite reaches an accuracy of 92.4\% on EyeSet-2.
+\end{abstract}
+\section{Introduction}
+Earlier work reached an accuracy of 97.1\% on another corpus~\cite{old}. Screening is slow, and 45 of 120 clinics (38.5\%) have no specialist.
+\section{Methods}
+We recruited 240 patients in total. The 240 patients were randomly assigned to screening with the tool ($n = 121$) or without it ($n = 118$).
+The 10{,}000 images were split into 7{,}000 for training, 1{,}500 for validation and 2{,}000 for testing. A cable news network (CNN) reads each image.
+\section{Results}
+Table~\ref{tab:main} shows the results. RetinaLite reaches 91.4\% accuracy on EyeSet-2. The accuracy increased from 88.2\% to 91.4\%, by 4.2 percentage points.
+The groups differed in reading time, $t(238) = 1.41$, $p = .017$, and in satisfaction, $F(2, 237) = 4.12$, $p = .017$. Sex was balanced, $\chi^2(1, N = 240) = 0.42$, $p = .000$.
+The odds ratio was 3.84 (95\% CI: 1.12, 3.02).
+\begin{table}
+\caption{Results on the test set of EyeSet-2.}\label{tab:main}
+\begin{tabular}{lSSSS}
+\toprule
+Model & {Accuracy (\%)} & {Precision} & {Recall} & {F1} \\
+\midrule
+ResNet-18 & 88.2 & 0.871 & 0.860 & 0.865 \\
+MobileNet & 89.0 & 0.880 & 0.872 & 0.912 \\
+\textbf{RetinaLite (ours)} & \textbf{91.4} & 0.912 & 0.903 & 0.907 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}
+\caption{Patients.}
+\begin{tabular}{lcc}
+\toprule
+ & With the tool ($n = 121$) & Without ($n = 119$) \\
+\midrule
+Women & 61 (50.4\%) & 60 (50.4\%) \\
+Men & 60 (49.6\%) & 58 (46.7\%) \\
+Total & 121 & 119 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section{Conclusion}
+On EyeSet-2, RetinaLite reached an accuracy of 91.4\%.
+\end{document}

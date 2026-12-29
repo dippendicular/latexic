@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "api": "1.1",
   "description": "Sorts the comments of your reviewers, tracks your answers and writes the response letter.",
-  "category": "writing",
+  "category": "publishing",
   "keywords": ["rebuttal", "revision", "peer review", "response letter"],
   "permissions": ["read", "write"],
   "enabled": false,

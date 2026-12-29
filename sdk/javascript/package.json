@@ -1,0 +1,14 @@
+{
+  "name": "latexic",
+  "version": "0.1.0",
+  "description": "Compile LaTeX and Typst to PDF from JavaScript and TypeScript with the LaTeXic engine.",
+  "license": "AGPL-3.0-only",
+  "repository": { "type": "git", "url": "git+https://github.com/dippendicular/latexic.git", "directory": "sdk/javascript" },
+  "keywords": ["latex", "typst", "pdf", "compiler", "tex", "bibtex"],
+  "type": "module",
+  "main": "latexic.js",
+  "types": "latexic.d.ts",
+  "exports": { ".": { "types": "./latexic.d.ts", "default": "./latexic.js" } },
+  "files": ["latexic.js", "latexic.d.ts", "engine.mjs"],
+  "engines": { "node": ">=22" }
+}

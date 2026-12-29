@@ -65,8 +65,8 @@ export async function readFolder(dir, { except = null } = {}) {
   return files;
 }
 
-/** Turns { path: text or bytes } into bytes, checks the names and finds the main document. */
-export function prepareProject(input, main) {
+/** Turns { path: text or bytes } into bytes, checks the names and finds the main document. With `parts`, there need not be one. */
+export function prepareProject(input, main, { parts = false } = {}) {
   const files = {};
   for (const [name, content] of Object.entries(input)) {
     const clean = safePath(name);
@@ -74,6 +74,7 @@ export function prepareProject(input, main) {
     files[clean] = typeof content === 'string' ? encode(content) : content;
   }
   const chosen = main === undefined || main === null ? detectMain(files) : safePath(main);
+  if (!chosen && parts && !main) return { files, main: null };
   if (!chosen) throw new InputError('No LaTeX document was found. It needs a .tex file with \\documentclass, or a .typ file.');
   if (!files[chosen]) throw new InputError(`${chosen} is not in this project.`);
   return { files, main: chosen };

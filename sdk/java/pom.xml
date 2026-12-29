@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.latexic</groupId>
+  <artifactId>latexic</artifactId>
+  <version>0.1.0</version>
+  <name>latexic</name>
+  <description>Compile LaTeX and Typst to PDF from Java and Kotlin with the LaTeXic engine.</description>
+  <url>https://github.com/dippendicular/latexic</url>
+  <licenses><license><name>AGPL-3.0-only</name><url>https://www.gnu.org/licenses/agpl-3.0.html</url></license></licenses>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+</project>

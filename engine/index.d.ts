@@ -150,6 +150,8 @@ export function safePath(name: string): string | null;
 export function detectMain(files: Record<string, Uint8Array>): string | null;
 export function readFolder(dir: string, options?: { except?: string | null }): Promise<Record<string, Uint8Array>>;
 export function prepareProject(files: Files, main?: string): { files: Record<string, Uint8Array>; main: string };
+/** With `parts`, files without a main document are fine: a chapter, or a .bib file. */
+export function prepareProject(files: Files, main: string | undefined, options: { parts: boolean }): { files: Record<string, Uint8Array>; main: string | null };
 export function loadProject(path: string, options?: { main?: string; except?: string | null }): Promise<{ dir: string | null; files: Record<string, Uint8Array>; main: string; skipped: string[] }>;
 export function defaultDataDir(): string;
 

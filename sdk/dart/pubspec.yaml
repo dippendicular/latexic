@@ -1,0 +1,7 @@
+name: latexic
+description: Compile LaTeX and Typst to PDF from Dart and Flutter desktop apps with the LaTeXic engine.
+version: 0.1.0
+repository: https://github.com/dippendicular/latexic
+topics: [latex, typst, pdf, compiler]
+environment:
+  sdk: ^3.4.0

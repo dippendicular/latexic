@@ -50,7 +50,7 @@ the folder \`extensions\` where LaTeXic is installed. A folder that you put ther
     }
 
 \`place\` is where it shows: \`side\` for the bar at the left, \`bottom\` for the panel under the editor.
-\`desktop: true\` hides it in the browser version. \`"lib": ["chat"]\` adds the chat window that Claude, OpenAI and Llama use (\`chat({ provider, about })\`). Permissions:
+\`desktop: true\` hides it in the browser version. \`"lib": ["chat"]\` adds the chat window that Claude, OpenAI and Llama use: \`chat({ service, about })\`, where \`service\` has \`models({ key })\` and \`ask({ key, model, system, messages, signal }, onText)\`. Any AI service can be added this way. Permissions:
 
 ${Object.entries(PERMISSIONS).map(([k, v]) => `- \`${k}\`: ${v[0].toLowerCase()}${v.slice(1)}`).join('\n')}
 
@@ -76,10 +76,10 @@ It cannot reach the internet without \`network\`, and never the disk. All of the
 | \`latexic.storage.get(key)\`, \`.set(key, value)\` | Keeps up to 1 MB on this device | |
 | \`latexic.terminal(command, title)\` | Runs a command in the terminal, after asking | terminal |
 | \`latexic.image(name, bytes, { insert, caption })\` | Adds a picture (PNG, JPEG, SVG or PDF), after showing it. Gives its path, or null | write |
-| \`latexic.ai.status(provider)\` | \`{ ready, models, model }\` of \`claude\`, \`openai\` or \`ollama\`. Desktop app only, like the three below | ai |
-| \`latexic.ai.setKey(provider)\` | Lets the person enter an API key. The extension does not see it | ai |
-| \`latexic.ai.ask({ provider, model, system, messages }, onText)\` | Asks, and gives the answer piece by piece | ai |
-| \`latexic.ai.stop(id)\` | Stops the question that had this \`id\` | ai |
+| \`latexic.fetch(url, { method, headers, body, onText, signal })\` | Asks one of the sites in \`"hosts"\`: \`{ ok, status, text, json() }\`. With \`onText\` the answer arrives piece by piece, \`signal\` stops it | network |
+| \`latexic.secrets.ask(name, { label, check })\` | Lets the person enter a password or API key and keeps it, encrypted, if \`check(value)\` does not throw. Desktop app only, like the two below | secrets |
+| \`latexic.secrets.get(name)\` | Gives it back, or null. No other extension can read it | secrets |
+| \`latexic.secrets.delete(name)\` | Forgets it | secrets |
 | \`latexic.openLink(url)\` | Opens an https page in the browser, after asking | link |
 
 Events, with \`latexic.on(name, run)\`:

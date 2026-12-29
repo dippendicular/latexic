@@ -98,7 +98,7 @@ Each one runs in a sandboxed frame. It never reaches the app or the disk, reache
 | `server/` | The web server, and the requests that the window makes |
 | `src/` | User interface |
 | `scripts/` | Downloading the engine, packaging and icons |
-| `test/` | Tests, run with `npm test` |
+| `test/` | Tests, run with `npm test`. See [test/README.md](test/README.md) |
 
 ## Licence
 

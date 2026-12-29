@@ -1,0 +1,14 @@
+{
+  "id": "integrity",
+  "name": "LaTeXic Integrity",
+  "version": "1.0.0",
+  "api": "1.2",
+  "description": "Compares the numbers of a paper with each other: tables, percentages, sample sizes, statistics, and what the text says about them.",
+  "category": "writing",
+  "keywords": ["numbers", "consistency", "statistics", "tables", "check", "p value"],
+  "permissions": ["read"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "doc", "numbers", "integrity"]
+}

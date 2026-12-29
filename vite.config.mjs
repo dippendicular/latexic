@@ -24,11 +24,35 @@ const offline = () => {
   };
 };
 
+/** Lets boot.js load the program, so that it can count the bytes: what the page needs at once (`start`), and what the start screen loads next. */
+const boot = () => ({
+  name: 'latexic-boot', apply: 'build', enforce: 'post',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const chunks = Object.values(bundle);
+      const files = new Map();
+      const size = (name) => { const f = bundle[name]; return Buffer.byteLength(f.code ?? f.source); };
+      const add = (chunk, start) => {
+        if (!chunk || files.has(chunk.fileName)) return;
+        files.set(chunk.fileName, { url: `/${chunk.fileName}`, size: size(chunk.fileName), start: start === 'entry' });
+        for (const css of chunk.viteMetadata?.importedCss ?? []) if (!files.has(css)) files.set(css, { url: `/${css}`, size: size(css), start: !!start });
+        for (const name of chunk.imports) add(bundle[name], start && 'import');
+      };
+      add(chunks.find((c) => c.isEntry && c.facadeModuleId?.endsWith('index.html')) ?? chunks.find((c) => c.isEntry), 'entry');
+      for (const later of ['pdf.js', 'visual.js']) add(chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith(`/src/${later}`)));
+      const page = html.replace(/\s*<script type="module"[^>]*><\/script>/g, '').replace(/\s*<link rel="(?:modulepreload|stylesheet)"[^>]*>/g, '');
+      if (!page.includes('src="/boot.js"') || files.size < 3) throw new Error('index.html does not load the program.');
+      return page.replace(/<script[^>]*src="\/boot\.js"/, `<script src="/boot.js" data-files='${JSON.stringify([...files.values()])}'`);
+    },
+  },
+});
+
 export default defineConfig({
   plugins: [
     // This package marks the calls that fill its key table as removable, and the build then removes them.
     { name: 'keep-emacs-keys', transform: (code, id) => (/codemirror-emacs/.test(id) ? { code: code.replace(/\/\*@__PURE__\*\/(?=EmacsHandler\.)/g, ''), map: null } : null) },
-    offline()],
+    boot(), offline()],
   define: { __VERSION__: JSON.stringify(JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version) },
   build: { target: 'esnext', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
   server: { proxy: { '/api': { target: 'http://127.0.0.1:4680', headers: { origin: 'http://127.0.0.1:4680' }, changeOrigin: true } } },

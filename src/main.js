@@ -3,6 +3,8 @@ import '@fontsource/fira-sans/500.css';
 import '@fontsource/fira-sans/600.css';
 import '@fontsource-variable/fira-code/index.css';
 import './style.css';
+import { loading } from './loading.js';
+import { PARTS } from './coreparts.js';
 import { chooseFrom, h, toast, dialog, confirmDialog, pickFiles, saveAs, debounce } from './ui.js';
 import { TOOL_ICONS, colourMenu, createToolbar, sizeGrid, symbolMenu } from './toolbar.js';
 import * as store from './store.js';
@@ -64,7 +66,7 @@ const stored = JSON.parse(localStorage.getItem('latexic') ?? '{}');
 if ((stored.made ?? 1) < 2) for (const [k, old] of [['delay', 450], ['versionEvery', 5], ['versionKeep', 60], ['files', 200]]) if (stored[k] === old) delete stored[k];
 if ((stored.made ?? 1) < 3) delete stored.showCode; // the generated LaTeX is folded away until somebody wants it
 // "view", "side" and "folded" are what is showing and what is folded away.
-const prefs = { ...DEFAULTS, view: 'both', side: true, sideView: 'files', folded: [], termHeight: 260, ...stored, made: 3 };
+const prefs = { ...DEFAULTS, view: 'both', side: true, sideView: 'files', folded: [], sideLayout: [], termHeight: 260, ...stored, made: 3 };
 const savePrefs = () => { localStorage.setItem('latexic', JSON.stringify(prefs)); config.save(); };
 const fail = (e) => { console.error(e); toast(e.message ?? String(e), 'error'); };
 
@@ -103,6 +105,13 @@ function applySettings(key) {
   for (const [name, v] of Object.entries({ '--code-font': CODE_FONTS[prefs.codeFont], '--code-size': `${prefs.codeSize}px`, '--code-line': prefs.codeLine, '--ruler': prefs.ruler, '--code-liga': prefs.ligatures ? 'normal' : null, '--visual-line': prefs.visualLine, '--visual-align': prefs.visualAlign, '--ui': prefs.uiFont === 'system' ? '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif' : null, '--visual-size': `${prefs.visualSize}px`, '--visual-width': `${prefs.visualWidth}px`, '--visual-font': prefs.visualFont === 'sans' ? 'var(--ui)' : null })) if (v === null) root.style.removeProperty(name); else root.style.setProperty(name, v);
   if (is('zoom') && disk.desktop && (key || prefs.zoom !== 1)) api('zoom', { body: { zoom: prefs.zoom } }).catch(() => {});
   if (is('numbers', 'wrap', 'activeLine', 'brackets', 'complete', 'indent', 'codeSpell', 'codeFont', 'codeSize', 'codeLine', 'keys', 'blink', 'ligatures', 'spaces', 'matchBrackets', 'sameWords', 'pastEnd', 'indentTab')) for (const e of [code, generatedCode]) e.configure(prefs);
+  if (is('documentDetails') && prefs.documentDetails !== side.has('details')) { if (prefs.documentDetails) addDetails(); else side.remove('details'); }
+  if (is('citationCheck')) citeButton.hidden = !prefs.citationCheck;
+  if (is('visualEditor')) {
+    if (!prefs.visualEditor) visual?.flush();
+    if (key && project && path && isTex(path)) openFile(path);
+  }
+  if (is('visualEditor', 'citationCheck', 'documentDetails') && key) extensions.redraw();
   if (is('visualSpell')) visualHost.querySelector('.prose')?.setAttribute('spellcheck', prefs.visualSpell);
   if (is('pdfZoom')) pdfView.setScale(String(prefs.pdfZoom));
   if (is('pdfSpread', 'pdfScroll')) pdfView.setModes({ spread: prefs.pdfSpread, scroll: prefs.pdfScroll });
@@ -178,7 +187,7 @@ const start = h('main.start', {},
 function removeButton(p) {
   const [verb, about] = !projects.inFolder(p.id) ? ['Delete', 'The project, its files and its version history are removed from this device. This cannot be undone.']
     : p.own ? ['Delete', disk.desktop ? `The folder ${p.path} is moved to the Recycle Bin, with its version history.` : `The folder ${p.path} is deleted, with its version history. This cannot be undone.`] : ['Remove', `It is only taken off this list. The folder ${p.path} stays as it is.`];
-  return h('button.quiet', { type: 'button', 'aria-label': `${verb} ${p.name}`, onclick: async () => { if (await confirmDialog(`${verb} "${p.name}"?`, about, verb)) { await projects.remove(p).then(() => { projectTabs.drop(p.id); if (prefs.mergeExperiment) import('./crdt/recorder.js').then((m) => m.forget(p.id)).catch(fail); }, fail); drawRecent().catch(fail); } } }, verb);
+  return h('button.quiet', { type: 'button', 'aria-label': `${verb} ${p.name}`, onclick: async () => { if (await confirmDialog(`${verb} "${p.name}"?`, about, verb)) { await projects.remove(p).then(() => { projectTabs.drop(p.id); }, fail); drawRecent().catch(fail); } } }, verb);
 }
 async function changeProfile() {
   const r = await editProfile({ author: prefs.author, email: prefs.email, profile: prefs.profile, picture: (await store.listThumbs()).get('me') ?? null });
@@ -239,16 +248,25 @@ async function enterSpace(w) {
 async function switchTo(id) {
   const mine = ++going;
   if (project?.id === id) return;
-  // Read first: when it cannot be opened, the project in front stays. Only the last of several quick clicks counts.
-  const next = await projects.load(id);
-  if (mine !== going) return;
-  if (project) leave();
-  await saving;
-  if (mine !== going) return;
-  await openProject(next);
+  const sign = loading(app, `Opening ${known.find((p) => p.id === id)?.name ?? 'the project'}`);
+  try {
+    // Read first: when it cannot be opened, the project in front stays. Only the last of several quick clicks counts.
+    const next = await projects.load(id, (part) => sign.set(part * 0.8));
+    if (mine !== going) return;
+    sign.set(0.8);
+    if (project) leave();
+    await saving;
+    if (mine !== going) return;
+    sign.set(0.9);
+    const opened = openProject(next);
+    await editorReady;
+    sign.done();
+    await opened;
+  } finally { sign.done(); }
 }
 let going = 0;
-const projectTabs = createTabs({ fail, keys: (id) => keysIn(id), show: (place, tab) => (place === 'home' ? closeProject() : place === 'new' ? showNewTab(tab) : switchTo(tab.id).catch((e) => { projectTabs.draw(); throw e; })) });
+let editorReady = Promise.resolve(); // ends when the editor of the open file is on the page
+const projectTabs = createTabs({ fail, rename: (name) => renameProject(name), keys: (id) => keysIn(id), show: (place, tab) => (place === 'home' ? closeProject() : place === 'new' ? showNewTab(tab) : switchTo(tab.id).catch((e) => { projectTabs.draw(); throw e; })) });
 function showNewTab(tab) {
   going++;
   if (project) leave();
@@ -305,7 +323,7 @@ function openSettings(section) {
   const changed = (key) => { savePrefs(); applySettings(key); };
   const reopen = () => { document.querySelector('.settings-box')?.remove(); openSettings('about'); };
   showSettings({
-    openText: openSettingsText, prefs, changed, section: typeof section === 'string' ? section : undefined, on: { desktop: disk.desktop, programs: canRun },
+    openText: openSettingsText, prefs, changed, section: typeof section === 'string' ? section : undefined, on: { desktop: disk.desktop, programs: canRun, visual: prefs.visualEditor, citations: prefs.citationCheck },
     custom: {
       profile: () => h('div.part', {}, h('small', {}, 'Your picture, username, ORCID, Google Scholar, GitHub, LinkedIn and website. Shown on the first screen, and kept on this device.'), buttons(button('settings-profile', 'Edit profile', async () => { await changeProfile(); document.querySelector('.settings-box')?.remove(); openSettings('writing'); }))),
       theme: () => themeEditor({ get: myColours, set: (t) => { prefs.customTheme = t; savePrefs(); applySettings('customTheme'); }, isDark, showSide: (side) => { prefs.theme = side; savePrefs(); applySettings('theme'); } }),
@@ -371,10 +389,20 @@ let turn = 0;
 let problems = [];
 const urls = new Map();
 
-const nameInput = h('input.name', { id: 'project-name', 'aria-label': 'Project name', autocomplete: 'off', onchange: () => { project.name = nameInput.value.trim() || 'Untitled'; nameInput.value = project.name; projectTabs.opened(project); persist(); } });
+function renameProject(name) {
+  project.name = name.trim() || 'Untitled';
+  document.title = `${project.name} - LaTeXic`;
+  projectTabs.opened(project);
+  persist();
+}
+async function askName() {
+  const r = await dialog({ title: 'Rename project', ok: 'Rename', fields: [{ name: 'name', label: 'Name', value: project.name }] });
+  if (r) renameProject(r.name);
+}
 const seg = (id, label, on) => h('button', { type: 'button', id, onclick: on }, label);
 const modeCode = seg('mode-code', 'Code', () => setMode('code'));
 const modeVisual = seg('mode-visual', 'Visual', () => setMode('visual'));
+const modeSwitch = h('div.mode-switch', { role: 'group', 'aria-label': 'Editor' }, modeCode, modeVisual);
 const compileButton = h('button.primary', { type: 'button', id: 'compile', title: 'Compile (Ctrl+Enter)', onclick: () => compile() }, 'Compile');
 const mod = isMac ? '⌘' : 'Ctrl+';
 const pdfName = () => (prefs.pdfName === 'main' && project.main ? project.main.split('/').pop().replace(/\.\w+$/, '') : prefs.pdfName === 'date' ? `${project.name} ${new Date().toLocaleDateString('sv')}` : project.name);
@@ -429,10 +457,11 @@ function fold(id, on) { prefs.folded = on ? [...prefs.folded, id] : prefs.folded
 const spaceBox = h('div.space-list', { role: 'list' });
 const spaceHead = foldHead('space', 'Workspace', [spaceBox], h('button.quiet', { type: 'button', id: 'space-more', 'aria-label': 'Options for this workspace', onclick: (e) => showMenu(e.currentTarget, [...spaceMenu(spaces.current()), '-', { label: 'Close workspace', run: () => { spaces.openWorkspace(null); drawFiles(); } }]) }, '⋯'));
 const newButton = h('button.quiet.has-menu', { type: 'button', id: 'new-file', 'aria-haspopup': 'menu', title: 'Add a file, a section, a figure and more', onclick: () => showMenu(newButton, newItems()) }, 'New');
+const citeButton = h('button.quiet.cite-check', { type: 'button', id: 'check-citations', onclick: () => { commit(); showReport(citations); } }, 'Check citations');
 const filesPane = h('div.files', {}, spaceHead, spaceBox,
   foldHead('files', 'Files', [fileList], newButton, h('button.quiet', { type: 'button', id: 'upload', title: 'Add files from this computer', onclick: () => pickFiles('', true).then((f) => upload(f)) }, 'Add')), fileList,
   foldHead('outline', 'Outline', [outlineList], h('button.quiet', { type: 'button', id: 'outline-all', title: 'Fold or unfold all headings', 'aria-label': 'Fold or unfold all headings', onclick: () => foldOutline() }, '±')), outlineList,
-  h('button.quiet.cite-check', { type: 'button', id: 'check-citations', onclick: () => { commit(); showReport(citations); } }, 'Check citations'));
+  citeButton);
 
 const codeTools = h('div.code-tools');
 const runButton = h('button.primary', { type: 'button', id: 'run', title: 'Run this program (Ctrl+Enter)', onclick: () => run() }, 'Run');
@@ -473,11 +502,13 @@ const tasks = createTasks({ host: {
   save: (id, value) => { prefs.tasks = { ...prefs.tasks, [id]: { project: project?.name ?? '', ...value } }; savePrefs(); },
   changed: () => { const now = tasks.running; const n = tasks.automatic; taskNote.hidden = !now.length && !n; taskNote.textContent = now.length ? `Running ${now.join(', ')}` : `${n} automatic ${n === 1 ? 'task' : 'tasks'}`; taskNote.classList.toggle('busy-text', now.length > 0); },
 } });
-const editorPane = h('section.editor', {}, codeTools, runTools, visualTools, codeHost, visualHost, notebookHost, generated, other, runPanel);
+/** The tools of the open file, with the switch between code and visual in the middle. */
+const editorBar = h('div.editor-bar', {}, codeTools, runTools, visualTools, modeSwitch);
+const editorPane = h('section.editor', {}, editorBar, codeHost, visualHost, notebookHost, generated, other, runPanel);
 const leaveFocus = h('button.leave-focus', { type: 'button', id: 'leave-focus', title: 'Or press Escape twice', onclick: () => focusMode() }, 'Leave focus mode');
 editorPane.append(leaveFocus);
 const crumb = h('button.quiet.crumb', { type: 'button', id: 'back', hidden: true, onclick: () => travel(-1) });
-codeTools.before(crumb);
+editorBar.before(crumb);
 
 const status = h('span.status', { role: 'status' });
 const zoomLabel = h('span.zoom');
@@ -496,9 +527,16 @@ pdfHost.append(pdfEmpty);
 let pdfViewer = null;
 let pageCount = 0;
 const viewer = () => (pdfViewer ??= import('./pdf.js').then((m) => m.createPdfView(pdfHost, (s) => { pageCount = s.pages; pageLabel.textContent = `${s.page} of ${s.pages}`; pageLabel.title = `Page ${s.page} of ${s.pages}`; zoomLabel.textContent = `${Math.round(s.scale * 100)}%`; }, pickSource)).then((v) => { v.setScale(String(prefs.pdfZoom)); v.setModes({ spread: prefs.pdfSpread, scroll: prefs.pdfScroll }); return v; }));
-const pdfView = { setModes: (m) => pdfViewer?.then((v) => v.setModes(m)), show: (bytes) => viewer().then((v) => v.show(bytes)), zoom: (f) => viewer().then((v) => v.zoom(f)), setScale: (s) => pdfViewer?.then((v) => v.setScale(s)), clear: () => pdfViewer?.then((v) => v.clear()) };
+/** Shows a PDF. While there is none on the page yet, a sign says how far it is. */
+function showPdf(bytes) {
+  const sign = pdfHost.querySelector('.pdf-scroll:not(.pending)') ? null : loading(pdfHost, 'Loading the PDF');
+  return viewer().then((v) => { sign?.set(0.1); return v.show(bytes, sign?.set); }).finally(() => sign?.done());
+}
+const pdfView = { setModes: (m) => pdfViewer?.then((v) => v.setModes(m)), show: showPdf, zoom: (f) => viewer().then((v) => v.zoom(f)), setScale: (s) => pdfViewer?.then((v) => v.setScale(s)), clear: () => pdfViewer?.then((v) => v.clear()) };
 const problemBadge = h('span.badge', { hidden: true });
-const pdfTools = h('div.pdf-tools', {}, pageLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => pdfView.zoom(1 / 1.15) }, '−'), zoomLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => pdfView.zoom(1.15) }, '+'), h('button.tool', { type: 'button', title: 'Fit the width', onclick: () => pdfView.setScale('page-width') }, 'Fit'));
+const pdfTools = h('div.pdf-tools', {}, pageLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => pdfView.zoom(1 / 1.15) }, '−'), zoomLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => pdfView.zoom(1.15) }, '+'), h('button.tool', { type: 'button', title: 'Fit the width', onclick: () => pdfView.setScale('page-width') }, 'Fit'),
+  h('button.tool', { type: 'button', id: 'pdf-full', title: 'PDF in full screen (Esc to leave)', 'aria-label': 'PDF in full screen', onclick: () => pdfFullScreen().catch(fail) }, icon(ICONS.expand)));
+const pdfFullScreen = () => { showPdfTab('pdf'); return document.fullscreenElement ? document.exitFullscreen() : previewPane.requestFullscreen(); };
 const pdfTabs = h('div.preview-tabs', { role: 'tablist', 'aria-label': 'Result' }, [['pdf', 'PDF'], ['problems', 'Problems', problemBadge], ['progress', 'Progress']].map(([id, label, more]) => h('button', { type: 'button', role: 'tab', 'data-preview': id, title: { problems: 'Errors and warnings (Ctrl+Shift+M)', progress: 'What the compiler is doing' }[id], onclick: () => showPdfTab(id) }, label, more)));
 const previewBar = h('div.preview-bar', {}, pdfTabs, pdfTools);
 const statusLine = h('div.status-line', {}, status);
@@ -542,6 +580,7 @@ const split = (kind) => {
 const panes = h('div.panes', {}, editorPane, split('right'), previewPane);
 const side = createSide({
   shown: () => (prefs.side ? sideView() : null), settings: () => openSettings(),
+  layout: () => prefs.sideLayout, setLayout: (l) => { prefs.sideLayout = l; savePrefs(); },
   choose(id) { if (prefs.side && sideView() === id && !matchMedia('(max-width: 860px)').matches) prefs.side = false; else Object.assign(prefs, { side: true, sideView: id }); savePrefs(); layout(); },
 });
 const sideView = () => (side.has(prefs.sideView) ? prefs.sideView : 'files');
@@ -587,22 +626,25 @@ const details = createDetails({ host: {
 } });
 /** The file with the title: the main document. */
 const detailsFile = () => (project?.main && project.files[project.main] !== undefined ? project.main : null);
-side.add('details', { title: 'Document details', svg: ICONS.details, body: details.body, toggled: (on) => { if (on) details.draw(); } });
+const addDetails = () => side.add('details', { title: 'Document details', svg: ICONS.details, body: details.body, toggled: (on) => { if (on) details.draw(); } });
+if (prefs.documentDetails) addDetails();
 side.add('history', { title: 'History', body: h('div.side-body', {}, h('div.cite-actions', {}, h('button', { type: 'button', id: 'save-now', onclick: () => saveNow().then(drawVersions) }, 'Save a version'), h('button.quiet', { type: 'button', onclick: () => nameVersion().then(drawVersions).catch(fail) }, 'With a name')), versionList), toggled: (on) => { if (on) { commit(); autoVersion().then(drawVersions).catch(fail); } } });
 const timer = createTimer({ project: () => project?.id ?? null, idle: () => prefs.timerIdle, shown: () => prefs.timer });
 timer.label.addEventListener('click', () => showTime());
-const dashboardButton = h('button.quiet.dashboard-button', { type: 'button', id: 'dashboard', 'aria-label': 'Dashboard', onclick: closeProject }, icon(ICONS.dashboard));
-const menuRow = h('div.menu-row', {}, h('div.home-box', {}, h('button.home', { type: 'button', id: 'home', title: 'All projects', 'aria-label': 'All projects', onclick: closeProject }, brand('icon', '', 24, 24)), dashboardButton),
+const actions = h('div.menu-actions', {}, compileButton, saveMenu);
+projectTabs.bar.prepend(h('button.home', { type: 'button', id: 'home', title: 'All projects', 'aria-label': 'All projects', onclick: closeProject }, brand('icon', '', 22, 22)));
+const menuToggle = h('button.quiet.menu-toggle', { type: 'button', id: 'menu-toggle', onclick: () => { prefs.menuBar = !prefs.menuBar; savePrefs(); layout(); } }, icon(ICONS.collapse));
+projectTabs.bar.append(menuToggle);
+const menuRow = h('div.menu-row', {},
   createMenuBar([['File', fileMenu], ['Edit', editMenu], ['Insert', insertMenu], ['View', viewMenu], ['Go', goMenu], ['Compile', compileMenu], ['Tools', toolsMenu], ['Extensions', extensionMenu], ['Help', helpMenu]]),
-  findButton('find'));
+  findButton('find'), actions);
 panelButton = h('button.quiet', { type: 'button', id: 'panel-button', title: 'Open or close the bottom panel (Ctrl+J)', 'aria-pressed': 'false', 'aria-label': 'Bottom panel', onclick: () => bottom.set(!bottom.open) }, icon(ICONS.panel));
 const wordLabel = h('button.quiet', { type: 'button', id: 'words', hidden: true, title: 'Words of the manuscript, without LaTeX commands and formulas', onclick: () => showWords().catch(fail) });
 const statusBar = createStatusBar({ left: [panelButton, taskNote, wordLabel], right: [savedLabel, timer.label, h('button.quiet', { type: 'button', id: 'feedback', title: 'Send feedback or report a bug', 'aria-label': 'Send feedback or report a bug', onclick: () => feedback() }, icon(ICONS.feedback))] });
 const homeBar = createStatusBar({ left: [h('button.quiet', { type: 'button', id: 'home-feedback', onclick: () => feedback('feedback') }, icon(ICONS.feedback), 'Submit feedback'), h('button.quiet', { type: 'button', id: 'home-bug', onclick: () => feedback('bug') }, icon(ICONS.bug), 'Report a bug')] });
 homeBar.classList.add('home-bar');
-const bar = h('header.bar', {}, nameInput, h('div.segment', { role: 'group', 'aria-label': 'Editor' }, modeCode, modeVisual), h('span.grow'), compileButton, saveMenu);
 const desk = h('div.desk', {}, side.bar, side.side, split('left'), h('div.stage', {}, panes, bottom.panel));
-const work = h('div.work', { hidden: true }, menuRow, bar, tabs, desk, statusBar);
+const work = h('div.work', { hidden: true }, menuRow, tabs, desk, statusBar);
 app.append(projectTabs.bar, start, work, homeBar);
 
 /* ---------- extensions ---------- */
@@ -610,6 +652,8 @@ app.append(projectTabs.bar, start, work, homeBar);
 const extensionProblems = new Map();
 const extensions = createExtensions({
   desktop: disk.desktop, side, bottom, changed: () => {},
+  // Their switches are settings, so that they also work from settings.json.
+  parts: PARTS.map((p) => ({ ...p, on: () => prefs[p.setting], set(on) { commit(); prefs[p.setting] = on; savePrefs(); applySettings(p.setting); } })),
   show(id, want, place) { if (place === 'bottom') bottom.set(want, id); else if (want) openSide(id); else { prefs.sideView = 'files'; savePrefs(); layout(); } },
   host: {
     notify(title, text) {
@@ -704,7 +748,7 @@ function fileMenu() {
     { label: 'Workspace', items: () => [...spaces.workspaces().map((w) => act(w.name, () => enterSpace(w), { checked: w.id === now?.id })), '-', act('New workspace', newWorkspace), ...(now ? [act('Change this workspace', async () => { await spaces.editWorkspace(await projects.list(), now); drawFiles(); }), act('Close workspace', () => { spaces.openWorkspace(null); drawFiles(); })] : [])] }, '-',
     ...saveItems().slice(0, 3).map((x) => ({ ...x, id: undefined, label: x.label.startsWith('PDF') ? 'Save PDF' : x.label.startsWith('Word') ? 'Save as Word (.docx)' : 'Save zip' })), '-',
     act('Save a version', saveNow, { keys: keysIn('save') }), act('Save a version with a name', nameVersion), act('History', () => openSide('history')), '-',
-    act('Document details', () => openSide('details')), act('About this project', () => editAbout(project), { hint: 'Description and topics' }), act('Settings', () => openSettings(), { keys: keysIn('settings') }), act('Settings as text (settings.json)', openSettingsText), ...(disk.desktop ? [act('Show project folder', () => disk.reveal(project.id))] : []), '-', act('Back to the dashboard', closeProject, { keys: keysIn('dashboard') }),
+    prefs.documentDetails && act('Document details', () => openSide('details')), act('Rename project', askName), act('About this project', () => editAbout(project), { hint: 'Description and topics' }), act('Settings', () => openSettings(), { keys: keysIn('settings') }), act('Settings as text (settings.json)', openSettingsText), ...(disk.desktop ? [act('Show project folder', () => disk.reveal(project.id))] : []), '-', act('Back to the dashboard', closeProject, { keys: keysIn('dashboard') }),
   ];
 }
 function editMenu() {
@@ -717,14 +761,14 @@ function editMenu() {
 const setView = (view) => { prefs.view = view; savePrefs(); layout(); };
 function viewMenu() {
   const views = [['both', 'Text and PDF'], ['editor', 'Only the text'], ['pdf', 'Only the PDF']];
-  return [act('Code', () => setMode('code'), { checked: prefs.mode === 'code' }), act('Visual', () => setMode('visual'), { checked: prefs.mode === 'visual' }), '-',
+  return [...(prefs.visualEditor ? [act('Code', () => setMode('code'), { checked: prefs.mode === 'code', keys: keysIn('mode') }), act('Visual', () => setMode('visual'), { checked: prefs.mode === 'visual' })] : []), '-',
     ...views.map(([v, l]) => act(l, () => setView(v), { checked: prefs.view === v && !(v === 'both' && prefs.showCode && prefs.mode === 'visual'), id: `view-${v}` })),
-    act('Visual, LaTeX and PDF together', () => { Object.assign(prefs, { view: 'both', showCode: true }); savePrefs(); setMode('visual'); showGenerated(); }, { checked: prefs.view === 'both' && prefs.showCode && prefs.mode === 'visual', id: 'view-three' }), { label: 'Place of the PDF', items: pickOne('pdfSide', { right: 'Right of the text', left: 'Left of the text', bottom: 'Below the text' }) }, '-',
-    act('Files and outline', () => { prefs.side = !prefs.side; savePrefs(); layout(); }, { checked: prefs.side, keys: keysIn('files') }), flip('toolbar', 'Formatting buttons'), flip('statusBar', 'Status bar'), flip('outline', 'Outline'), { label: 'Side bar', items: [['files', 'Files'], ['search', 'Search'], ['history', 'History'], ...(hasPrograms ? [['run', 'Run']] : []), ['extensions', 'Extensions']].map(([id, l]) => act(l, () => openSide(id), { checked: prefs.side && sideView() === id })) }, act('Errors and warnings', toggleProblems, { checked: pdfTab === 'problems', keys: keysIn('problems') }), act('Bottom panel', () => bottom.set(!bottom.open), { checked: bottom.open, keys: keysIn('panel') }), flip('showCode', 'Generated LaTeX, under the visual editor'), flip('timer', 'Work timer'), '-',
+    prefs.visualEditor && act('Visual, LaTeX and PDF together', () => { Object.assign(prefs, { view: 'both', showCode: true }); savePrefs(); setMode('visual'); showGenerated(); }, { checked: prefs.view === 'both' && prefs.showCode && prefs.mode === 'visual', id: 'view-three' }), { label: 'Place of the PDF', items: pickOne('pdfSide', { right: 'Right of the text', left: 'Left of the text', bottom: 'Below the text' }) }, '-',
+    act('Files and outline', () => { prefs.side = !prefs.side; savePrefs(); layout(); }, { checked: prefs.side, keys: keysIn('files') }), flip('menuBar', 'Menus'), flip('toolbar', 'Formatting buttons'), flip('statusBar', 'Status bar'), flip('outline', 'Outline'), { label: 'Side bar', items: [['files', 'Files'], ['search', 'Search'], ['history', 'History'], ...(hasPrograms ? [['run', 'Run']] : []), ['extensions', 'Extensions']].map(([id, l]) => act(l, () => openSide(id), { checked: prefs.side && sideView() === id })) }, act('Errors and warnings', toggleProblems, { checked: pdfTab === 'problems', keys: keysIn('problems') }), act('Bottom panel', () => bottom.set(!bottom.open), { checked: bottom.open, keys: keysIn('panel') }), flip('showCode', 'Generated LaTeX, under the visual editor'), flip('timer', 'Work timer'), '-',
     act(isQuiet() ? 'Leave focus mode' : 'Focus mode', focusMode, { hint: 'Only the text, without anything around it', keys: keysIn('focus') }), act('Full screen', fullScreen, { keys: keysIn('fullScreen') }), '-',
     { label: 'Theme', items: [...pickOne('theme', { system: 'Same as the system', light: 'Light', dark: 'Dark' }), '-', ...pickOne('palette', { ...Object.fromEntries(Object.entries(COLOURS).map(([k, t]) => [k, t.name])), custom: 'My colours' }), act('Change my colours', () => { prefs.palette = 'custom'; savePrefs(); applySettings('palette'); openSettings('appearance'); })] },
     { label: 'Code', items: [flip('wrap', 'Wrap long lines'), flip('numbers', 'Line numbers'), flip('sameWords', 'Highlight the same words'), '-', act('Larger text', () => size(1)), act('Smaller text', () => size(-1))] },
-    { label: 'PDF', items: [act('Zoom in', () => pdfView.zoom(1.15)), act('Zoom out', () => pdfView.zoom(1 / 1.15)), act('Fit the width', () => pdfView.setScale('page-width')), act('Fit the whole page', () => pdfView.setScale('page-fit')), '-', ...pickOne('pdfSpread', { 0: 'One page', 1: 'Two pages', 2: 'Two pages, with a cover' }), '-', flip('pdfDark', 'Dark pages in the dark theme')] }];
+    { label: 'PDF', items: [act('Full screen', pdfFullScreen), '-', act('Zoom in', () => pdfView.zoom(1.15)), act('Zoom out', () => pdfView.zoom(1 / 1.15)), act('Fit the width', () => pdfView.setScale('page-width')), act('Fit the whole page', () => pdfView.setScale('page-fit')), '-', ...pickOne('pdfSpread', { 0: 'One page', 1: 'Two pages', 2: 'Two pages, with a cover' }), '-', flip('pdfDark', 'Dark pages in the dark theme')] }];
 }
 const size = (by) => { const key = editing() === 'visual' ? 'visualSize' : 'codeSize'; prefs[key] = Math.min(26, Math.max(key === 'codeSize' ? 10 : 13, prefs[key] + by)); savePrefs(); applySettings(key); };
 const fullScreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
@@ -769,7 +813,7 @@ const engineItems = () => [
 ];
 function compileMenu() {
   return [act('Compile now', compile, { keys: keysIn('compile') }), flip('auto', 'Auto compile'), '-', act('Fix all warnings', () => applyFix({ label: 'Fix all', run: fixAll(groups) }), { disabled: !groups.some((g) => g.best) }), flip('warnings', 'Show warnings'), act('Show the log', () => showLog(true)), act('Show the progress', () => showPdfTab('progress')), '-',
-    act('Check citations', () => { commit(); return showReport(citations); }), { label: 'Main document', items: () => Object.keys(project.files).filter(isDocument).slice(0, 40).map((n) => act(n, () => { makeMain(n); touched(); drawFiles(); }, { checked: n === project.main })) }, { label: 'Compile with', items: engineItems }];
+    prefs.citationCheck && act('Check citations', () => { commit(); return showReport(citations); }), { label: 'Main document', items: () => Object.keys(project.files).filter(isDocument).slice(0, 40).map((n) => act(n, () => { makeMain(n); touched(); drawFiles(); }, { checked: n === project.main })) }, { label: 'Compile with', items: engineItems }];
 }
 const toggleProblems = () => showPdfTab(pdfTab === 'problems' ? 'pdf' : 'problems');
 const toggleTerminal = () => { if (bottom.open && bottom.tab === 'terminal') bottom.set(false); else { showTab('editor'); bottom.set(true, 'terminal'); } };
@@ -839,7 +883,7 @@ const images = {
     const l = library();
     return findCites(latex).map(({ key }) => {
       const f = l.entries.find((e) => e.key === key)?.fields;
-      if (!f) return { key, text: key, ok: l.keys.has(key) || !l.entries.length, title: l.keys.has(key) ? 'Listed in the document. Click to go there.' : 'Not in any .bib file. Click to check.' };
+      if (!f) return { key, text: key, ok: l.keys.has(key) || !l.entries.length, title: l.keys.has(key) ? 'Listed in the document. Click to go there.' : `Not in any .bib file.${prefs.citationCheck ? ' Click to check.' : ''}` };
       const title = readable(f.title);
       const who = [shortNames(f.author ?? f.editor), yearOf(f)].filter(Boolean).join(', ');
       const text = prefs.citeText === 'key' ? key : prefs.citeText === 'title' ? (title.length > 70 ? `${title.slice(0, 68).trimEnd()}…` : title) || who : who || title;
@@ -853,7 +897,7 @@ const images = {
     setTimeout(() => {
       if (!project) return;
       if (entry) { goto(entry, true); return; }
-      if (!l.bibitems.has(key)) { commit(); showCitations([key], citations); return; }
+      if (!l.bibitems.has(key)) { if (!prefs.citationCheck) { toast(`"${key}" is not in any .bib file.`); return; } commit(); showCitations([key], citations); return; }
       for (const file of Object.keys(project.files).filter(isTex)) {
         const text = decode(project.files[file]);
         const at = [...text.matchAll(/\\bibitem\s*(?:\[[^\]]*\])?\{([^{}]+)\}/g)].find((m) => m[1].trim() === key);
@@ -862,6 +906,7 @@ const images = {
     });
   },
   onContext(node) {
+    if (!prefs.citationCheck) return false;
     const keys = findCites(node.attrs.latex).map((c) => c.key);
     if (!keys.length) return false;
     commit();
@@ -975,6 +1020,7 @@ const citations = {
 
 /** Right-click in the code editor. Returns true when there was a citation or bibliography entry there. */
 function onContext(text, pos) {
+  if (!prefs.citationCheck) return false;
   let keys;
   if (/\.bib$/i.test(path)) keys = parseBib(text).entries.filter((e) => pos >= e.start && pos <= e.end).map((e) => e.key);
   else {
@@ -1024,7 +1070,7 @@ const pageMenu = () => {
 let visualLoading = null;
 const loadVisual = () => (visualLoading ??= import('./visual.js').then(({ createVisualEditor }) => { visual = createVisualEditor({
   parent: visualHost, toolbar: visualTools, getRefs: refs, images, pageMenu,
-  openDetails: (id) => { openSide('details'); details.focus(id); },
+  openDetails: (id) => { if (!prefs.documentDetails) { toast('Document details is switched off.', 'info', { label: 'Turn it on', run: () => { prefs.documentDetails = true; savePrefs(); applySettings('documentDetails'); openSide('details'); } }); return; } openSide('details'); details.focus(id); },
   onChange(source, packages) {
     let text = source;
     if (packages.length) {
@@ -1105,7 +1151,6 @@ const saveProject = async (p) => {
   const kept = await projects.save(p);
   written = mine;
   // An experiment that is off, see docs/ARCHITECTURE.md. It never holds up saving.
-  if (prefs.mergeExperiment) { const files = { ...p.files }; import('./crdt/recorder.js').then((m) => m.recordFiles(p.id, files)).catch((e) => console.warn(`Merging experiment: ${e.message}`)); }
   if (!kept.length) return;
   toast(`Another program changed the same file. Its version was kept as ${kept.join(', ')}.`, 'error');
   await takeChanges();
@@ -1469,7 +1514,8 @@ async function upload(files, { insert = false, ask = true, pos, caption = '' } =
   touched();
   drawFiles();
   if (editing() === 'visual') visual?.redraw();
-  if (bib) showReport(citations, { added: bib });
+  if (bib && prefs.citationCheck) showReport(citations, { added: bib });
+  else if (bib && citations.unlinkedBib(bib)) toast('The document does not use this file yet.', 'info', { label: 'Use it', run: () => citations.linkBib(bib) });
   return added;
 }
 
@@ -1551,7 +1597,7 @@ async function pickSource(page, x, y) {
 }
 
 /** Which editor is showing: code, visual or other. */
-const editing = () => (path && /\.ipynb$/i.test(path) && !prefs.rawNotebooks ? 'notebook' : !path || !isText(path, project.files[path]) ? 'other' : prefs.mode === 'visual' && isTex(path) ? 'visual' : 'code');
+const editing = () => (path && /\.ipynb$/i.test(path) && !prefs.rawNotebooks ? 'notebook' : !path || !isText(path, project.files[path]) ? 'other' : prefs.mode === 'visual' && prefs.visualEditor && isTex(path) ? 'visual' : 'code');
 
 const trail = { back: [], next: [] }; // files that were open before and after this one
 /** Goes to the file that was open before (-1), or back again (1). */
@@ -1563,6 +1609,12 @@ function travel(step) {
   to.push(path);
   openFile(p, false);
 }
+/** Shows a sign over `host` for as long as `work` takes. */
+function withSign(host, label, work) {
+  const sign = loading(host, label);
+  sign.set(0.3);
+  return work.finally(() => sign.done());
+}
 function openFile(p, remember = true) {
   commit();
   if (project.files[p] === undefined) return;
@@ -1571,7 +1623,7 @@ function openFile(p, remember = true) {
   path = p;
   const kind = editing();
   if (kind === 'code') { code.open(p, decode(project.files[p])); code.problems(problems.filter((x) => x.file === p && wanted(x))); }
-  if (kind === 'visual' && !visual) loadVisual().then(() => { if (project && path === p && editing() === 'visual') openFile(p); }, (e) => {
+  if (kind === 'visual' && !visual) editorReady = withSign(visualHost, 'Loading the visual editor', loadVisual()).then(() => { if (project && path === p && editing() === 'visual') openFile(p); }, (e) => {
     // Nothing may look like an empty document: without the visual editor the text shows as code.
     visualLoading = null;
     visualHost.replaceChildren();
@@ -1581,7 +1633,7 @@ function openFile(p, remember = true) {
   });
   if (kind === 'visual' && visual) { visual.load(decode(project.files[p]), decode(project.files[project.main] ?? new Uint8Array())); visualHost.scrollTop = 0; showGenerated(); }
   if (kind === 'other') showOther(p);
-  if (kind === 'notebook') loadNotebooks().then(() => { if (project && path === p && editing() === 'notebook') notebooks.load(p, decode(project.files[p])); }).catch(fail);
+  if (kind === 'notebook') editorReady = withSign(notebookHost, 'Loading the notebook', loadNotebooks()).then(() => { if (project && path === p && editing() === 'notebook') notebooks.load(p, decode(project.files[p])); }).catch(fail);
   layout();
   drawFiles();
   drawOutline();
@@ -1603,6 +1655,7 @@ async function showOther(p) {
 }
 
 function setMode(mode) {
+  if (mode === 'visual' && !prefs.visualEditor) { toast('The visual editor is switched off.', 'info', { label: 'Turn it on', run: () => { prefs.visualEditor = true; savePrefs(); applySettings('visualEditor'); setMode('visual'); } }); return; }
   commit();
   if (path && !isTex(path) && mode === 'visual') toast('Only .tex files can be edited visually.');
   prefs.mode = mode;
@@ -1623,10 +1676,15 @@ function layout() {
   const document_ = !project || !!project.main || Object.keys(project.files).some(isDocument);
   const quiet = isQuiet(); // only the text
   const view = document_ && !quiet ? prefs.view : 'editor'; // without a document there is no PDF to show
-  modeCode.parentElement.hidden = compileButton.hidden = !document_;
+  compileButton.hidden = !document_;
+  modeSwitch.hidden = quiet || !prefs.visualEditor || !path || !isTex(path) || !['code', 'visual'].includes(kind);
+  modeSwitch.dataset.mode = prefs.mode;
+  menuRow.hidden = !prefs.menuBar;
+  menuToggle.hidden = !project || quiet;
+  menuToggle.title = menuToggle.ariaLabel = prefs.menuBar ? 'Hide the menus' : 'Show the menus';
+  menuToggle.ariaExpanded = String(prefs.menuBar);
   Object.assign(panes.dataset, { pdf: pdfSide, view });
   desk.classList.toggle('no-side', !prefs.side || quiet);
-  dashboardButton.title = `Back to the dashboard${keysIn('dashboard') ? ` (${keysIn('dashboard')})` : ''}`;
   desk.style.setProperty('--side', `${Math.max(170, prefs.files)}px`);
   side.draw();
   // Small screens show one part at a time and do not use this grid.
@@ -1634,7 +1692,7 @@ function layout() {
   panes.style.gridTemplateColumns = view !== 'both' || pdfSide === 'bottom' ? big : pdfSide === 'left' ? `${small} 5px ${big}` : `${big} 5px ${small}`;
   panes.style.gridTemplateRows = view === 'both' && pdfSide === 'bottom' ? `${big} 5px ${small}` : big;
   // What the preview says goes where it can be seen.
-  if (status.parentElement !== (view === 'editor' ? bar : statusLine)) { if (view === 'editor') compileButton.before(status); else statusLine.append(status); }
+  if (status.parentElement !== (view === 'editor' ? actions : statusLine)) { if (view === 'editor') actions.prepend(status); else statusLine.append(status); }
   crumb.hidden = quiet || !project || !path || path === project.main || !trail.back.length;
   crumb.textContent = `← ${trail.back.at(-1)?.split('/').pop()}`;
   codeHost.hidden = kind !== 'code';
@@ -1645,6 +1703,7 @@ function layout() {
   visualTools.hidden = quiet || !prefs.toolbar || kind !== 'visual';
   other.hidden = kind !== 'other';
   notebookHost.hidden = kind !== 'notebook';
+  editorBar.hidden = [codeTools, runTools, visualTools, modeSwitch].every((x) => x.hidden);
   generated.classList.toggle('open', prefs.showCode);
   generated.firstChild.textContent = 'Generated LaTeX';
   generated.firstChild.setAttribute('aria-expanded', String(prefs.showCode));
@@ -1839,7 +1898,7 @@ function drawProblems(log) {
   for (const g of groups.filter((x) => x.id === 'sign')) for (const it of g.items.filter((x) => !x.problem.file && x.name)) for (const p of Object.keys(project.files).filter(isTex)) { const at = textOf(p).indexOf(it.name); if (at >= 0) { it.problem = { ...it.problem, file: p, line: textOf(p).slice(0, at).split('\n').length }; break; } }
   fixButton.hidden = !groups.some((g) => g.best);
   problemList.inert = false;
-  problemList.replaceChildren(...drawGroups(problemLevel ? groups.map((g) => ({ ...g, items: g.items.filter((i) => kindOf(i.problem) === problemLevel) })).filter((g) => g.items.length) : groups, { goto, apply: applyFix, cite: (key) => showCitations([key], citations), folded: foldedGroups, fold: (id, on) => (on ? foldedGroups.add(id) : foldedGroups.delete(id)) }));
+  problemList.replaceChildren(...drawGroups(problemLevel ? groups.map((g) => ({ ...g, items: g.items.filter((i) => kindOf(i.problem) === problemLevel) })).filter((g) => g.items.length) : groups, { goto, apply: applyFix, cite: prefs.citationCheck ? (key) => showCitations([key], citations) : null, folded: foldedGroups, fold: (id, on) => (on ? foldedGroups.add(id) : foldedGroups.delete(id)) }));
   logText.textContent = log;
   if (path) code.problems(shown.filter((p) => p.file === path));
 }
@@ -1952,7 +2011,6 @@ async function openProject(p) {
   trail.back = [];
   trail.next = [];
   code.forget(undefined, before?.code);
-  nameInput.value = p.name;
   document.title = `${p.name} - LaTeXic`;
   start.hidden = homeBar.hidden = true;
   work.hidden = false;
@@ -1999,6 +2057,7 @@ function showStart(title) {
   document.title = title;
   work.hidden = true;
   start.hidden = homeBar.hidden = false;
+  menuToggle.hidden = true;
   mottoLine.hidden = projectTabs.place === 'new';
   mottoLine.textContent = motto();
   if (projectTabs.place === 'new') showPage('templates', false); else if (known.length) showPage(chosenPage.home ?? 'overview', false);
@@ -2112,8 +2171,16 @@ navigator.storage?.persist?.();
 mottoLine.textContent = motto();
 applySettings();
 config.start();
-projects.moveOut().catch(fail).then(drawRecent).then(async () => {
-  if (prefs.startup === 'last' && prefs.last && !project && await projects.ready(prefs.last) && !project) await openProject(await projects.load(prefs.last));
+const plain = sessionStorage.getItem('latexic-plain'); // asked for after a start that failed
+sessionStorage.removeItem('latexic-plain');
+const listed = projects.moveOut().catch(fail).then(drawRecent);
+const lastOpened = listed.then(async () => {
+  if (plain || prefs.startup !== 'last' || !prefs.last || project || !(await projects.ready(prefs.last)) || project) return;
+  await openProject(await projects.load(prefs.last));
+  await editorReady; // the PDF has a sign of its own
 }).catch(fail);
-// Fetch the PDF viewer (and the visual editor, for those who use it) while the start screen is idle.
-(globalThis.requestIdleCallback ?? setTimeout)(() => { viewer(); if (prefs.mode === 'visual') loadVisual(); extensions.load().catch(fail); });
+// The window opens when all of this is there (see public/boot.js).
+window.latexicBoot.wait([
+  ['Reading your projects', listed], ['Loading the PDF viewer', viewer()], ...(prefs.visualEditor ? [['Loading the visual editor', loadVisual().catch(() => { visualLoading = null; })]] : []),
+  ['Loading the extensions', extensions.load().catch(fail)], ['Opening your last project', lastOpened],
+]);

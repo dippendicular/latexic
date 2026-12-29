@@ -58,20 +58,38 @@ export function createToolbar(groups, name) {
   function fit() {
     const room = bar.clientWidth;
     if (!room) return;
-    for (const c of children) c.hidden = false;
+    for (const c of children) { c.hidden = false; c.style.marginLeft = ''; }
+    // The switch between code and visual stands in the middle of the row: the tools go on behind it.
+    const middle = bar.closest('.editor-bar')?.querySelector('.mode-switch');
+    if (middle && !watched) { watched = true; sizes.observe(middle); }
+    if (middle?.offsetWidth) {
+      const m = middle.getBoundingClientRect();
+      const i = children.findIndex((c) => c.getBoundingClientRect().right > m.left - 6);
+      if (i >= 0) {
+        // The line between two groups is not needed next to the switch.
+        const first = children[i].matches('.sep') && children[i + 1] ? children[i + 1] : children[i];
+        if (first !== children[i]) children[i].hidden = true;
+        const before = children[i - 1];
+        if (before?.matches('.sep')) before.hidden = true;
+        first.style.marginLeft = `${m.right + 6 - (first.getBoundingClientRect().left)}px`;
+      }
+    }
     rest.hidden = true;
     const style = getComputedStyle(bar);
     const end = bar.getBoundingClientRect().right - parseFloat(style.paddingRight);
     hidden = [];
-    if (children.at(-1).getBoundingClientRect().right <= end + 0.5) return;
+    const right = (c) => (c.hidden ? 0 : c.getBoundingClientRect().right);
+    if (right(children.at(-1)) <= end + 0.5) return;
     rest.hidden = false;
     const limit = end - rest.offsetWidth - 4;
-    const ends = children.map((c) => c.getBoundingClientRect().right);
-    children.forEach((c, i) => { c.hidden = ends[i] > limit; });
+    const ends = children.map(right);
+    children.forEach((c, i) => { if (ends[i] > limit) c.hidden = true; });
     for (let i = children.length - 1; i >= 0; i--) if (!children[i].hidden) { if (children[i].matches('.sep')) children[i].hidden = true; break; }
     hidden = tools.filter((t) => t.node.hidden);
   }
-  new ResizeObserver(fit).observe(bar);
+  let watched = false;
+  const sizes = new ResizeObserver(fit);
+  sizes.observe(bar);
   // Arrow keys move between the tools; Tab goes past them, as in other toolbars.
   bar.addEventListener('keydown', (e) => {
     const list = [...bar.querySelectorAll('button:not([hidden])')];

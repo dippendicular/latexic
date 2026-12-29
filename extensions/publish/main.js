@@ -31,6 +31,8 @@ function readProfile(text) {
   return { 'latexic-profile': 1, id: /^[a-z0-9-]{1,60}$/.test(p.id ?? '') ? p.id : `own-${Date.now().toString(36)}`, version: str('version', 20) || '1.0.0', venue: p.venue.trim().slice(0, 120), publisher: str('publisher'), type: str('type') || 'Article', status: 'own', source, checked: /^\d{4}-\d\d-\d\d$/.test(p.checked ?? '') ? p.checked : null, effective: str('effective', 40) || null, note: str('note', 1000), ...(p.review === 'double-blind' ? { review: 'double-blind' } : {}), ...(Object.hasOwn(TARGETS, p.convert ?? '') ? { convert: p.convert } : {}), rules };
 }
 
+/** Marks of citations and notes are no words of a title or an abstract. */
+const wordsOnly = (s) => dropCommands(s, 'thanks|tnoteref|[a-zA-Z]*cite[a-zA-Z]*');
 /** What can be counted in a paper. */
 function measure(texts, bib = {}) {
   const main = texts[0];
@@ -50,7 +52,7 @@ function measure(texts, bib = {}) {
   return {
     main: main.file, abstract, title, keys, heads, noDoi,
     numbers: {
-      'title.characters': title && [...readable(title.text)].length, 'title.words': title && countWords(title.text), 'abstract.words': abstract && countWords(abstract.text), 'abstract.citations': abstract && cites(abstract.text).length, 'text.words': words,
+      'title.characters': title && [...readable(wordsOnly(title.text))].length, 'title.words': title && countWords(wordsOnly(title.text)), 'abstract.words': abstract && countWords(wordsOnly(abstract.text)), 'abstract.citations': abstract && cites(abstract.text).length, 'text.words': words,
       'keywords.count': keys ? keys.text.split(/\\sep\b|[,;]|\\and\b/).filter((k) => k.replace(/\\[a-zA-Z]+(\[[^\]]*\])?|[{}\s]/g, '')).length : 0, 'figures.count': count('figure'), 'tables.count': count('table'), 'displays.count': count('figure') + count('table'), 'references.count': cited.length || (all.match(/\\bibitem\b/g) ?? []).length,
       'highlights.count': items && items.length, 'highlights.characters': items && Math.max(0, ...items.map((x) => [...x].length)),
     },

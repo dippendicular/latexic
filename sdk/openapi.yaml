@@ -1,0 +1,144 @@
+openapi: 3.1.0
+info:
+  title: LaTeXic engine
+  version: 0.4.0
+  description: Compiles LaTeX and Typst to PDF, checks citations and reads headings. Started with "latexic serve".
+  license: { name: AGPL-3.0-only, identifier: AGPL-3.0-only }
+servers:
+  - url: http://127.0.0.1:4681/v1
+security: [{ key: [] }]
+paths:
+  /health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200': { description: The engine answers, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { const: true } } } } } }
+  /compile:
+    post:
+      operationId: compile
+      summary: Make a PDF
+      description: A mistake in the document is not an HTTP error. It is in "problems". With "Accept application/pdf" the answer is the PDF itself, or status 422 with the problems.
+      parameters:
+        - { name: engine, in: query, schema: { type: string, enum: [tectonic, pdflatex, xelatex, lualatex, typst] }, description: Tectonic when left out, and Typst for a .typ file }
+        - { name: main, in: query, schema: { type: string }, description: The main document, for a zip }
+        - { name: project, in: query, schema: { type: string }, description: A name that makes compiling the same project again faster. A new compile replaces one that is still running }
+        - { name: log, in: query, schema: { type: string }, allowEmptyValue: true, description: Also give the TeX log }
+        - { name: synctex, in: query, schema: { type: string }, allowEmptyValue: true, description: Also give the SyncTeX data }
+        - { name: allowErrors, in: query, schema: { type: string }, allowEmptyValue: true, description: With "Accept application/pdf", give the PDF in spite of errors }
+      requestBody: { $ref: '#/components/requestBodies/Project' }
+      responses:
+        '200':
+          description: The result
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Result' } }
+            application/pdf: { schema: { type: string, format: binary } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { description: There is no PDF without errors, content: { application/json: { schema: { type: object, properties: { ok: { const: false }, main: { type: string }, problems: { type: array, items: { $ref: '#/components/schemas/Problem' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /citations:
+    post:
+      operationId: citations
+      summary: Check citations against the .bib files
+      parameters: [{ name: online, in: query, schema: { type: string }, allowEmptyValue: true, description: Also look the entries up in Crossref and DataCite }]
+      requestBody: { $ref: '#/components/requestBodies/Project' }
+      responses:
+        '200': { description: The report, content: { application/json: { schema: { $ref: '#/components/schemas/CitationReport' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /outline:
+    post:
+      operationId: outline
+      summary: The headings of each .tex file
+      requestBody: { $ref: '#/components/requestBodies/Project' }
+      responses:
+        '200': { description: The headings, content: { application/json: { schema: { type: object, properties: { main: { type: [string, 'null'] }, files: { type: object, additionalProperties: { type: array, items: { $ref: '#/components/schemas/Heading' } } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /engines:
+    get:
+      operationId: engines
+      responses:
+        '200': { description: The engines that may be asked for, content: { application/json: { schema: { type: object, properties: { engines: { type: array, items: { $ref: '#/components/schemas/Engine' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /templates:
+    get:
+      operationId: templates
+      responses:
+        '200': { description: The templates, content: { application/json: { schema: { type: object, properties: { categories: {}, templates: { type: array, items: { $ref: '#/components/schemas/Template' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /templates/{id}:
+    get:
+      operationId: template
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [zip] }, description: Give the project as a zip }
+      responses:
+        '200': { description: The template with its files, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } }, application/zip: { schema: { type: string, format: binary } } } }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    key: { type: http, scheme: bearer }
+  requestBodies:
+    Project:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [files]
+            properties:
+              main: { type: string, description: The main document. Found by itself when left out }
+              files:
+                type: object
+                description: Paths such as "chapters/one.tex" with their content
+                additionalProperties: { oneOf: [{ type: string }, { type: object, required: [base64], properties: { base64: { type: string, contentEncoding: base64 } } }] }
+          example: { files: { main.tex: '\documentclass{article}\begin{document}Hello\end{document}' } }
+        application/zip: { schema: { type: string, format: binary } }
+        application/x-tex: { schema: { type: string } }
+  responses:
+    Error:
+      description: The request could not be done
+      content: { application/json: { schema: { type: object, required: [error], properties: { error: { type: string }, code: { type: string, enum: [UNKNOWN_ENGINE, NOT_AVAILABLE, NOT_OFFERED, WRONG_LANGUAGE, NOT_AUTHORIZED, UNKNOWN_POLICY] } } } } }
+  schemas:
+    Problem:
+      type: object
+      required: [severity, message]
+      properties: { severity: { type: string, enum: [error, warning] }, file: { type: [string, 'null'] }, line: { type: [integer, 'null'] }, message: { type: string } }
+    Result:
+      type: object
+      required: [ok, main, engine, seconds, passes, problems, pdf]
+      properties:
+        ok: { type: boolean, description: There is a PDF and there are no errors }
+        main: { type: string }
+        engine: { type: string }
+        seconds: { type: number }
+        passes: { type: integer }
+        problems: { type: array, items: { $ref: '#/components/schemas/Problem' } }
+        pdf: { type: [string, 'null'], contentEncoding: base64, description: Can exist in spite of errors }
+        log: { type: string }
+        synctex: { type: [string, 'null'], contentEncoding: base64 }
+    CitationReport:
+      type: object
+      required: [ok, citations, bibErrors, unused]
+      properties:
+        ok: { type: boolean }
+        citations:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              missing: { type: boolean, description: No .bib entry has this key }
+              places: { type: array, items: { type: object, properties: { file: { type: string }, line: { type: integer } } } }
+              notes: { type: array, items: { type: object, properties: { level: { type: string }, text: { type: string } } } }
+              suggestedDoi: { type: string }
+        bibErrors: { type: array, items: { type: object, properties: { file: { type: string }, line: { type: integer }, message: { type: string } } } }
+        unused: { type: array, items: { type: string } }
+    Heading:
+      type: object
+      properties: { level: { type: integer, minimum: 0 }, title: { type: string }, line: { type: integer, minimum: 1 }, kind: { type: string, enum: [part, chapter, section, subsection, subsubsection] } }
+    Engine:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, language: { type: string, enum: [latex, typst] }, available: { type: boolean }, version: { type: [string, 'null'] }, distribution: { type: [string, 'null'] }, default: { type: boolean } }
+    Template:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, about: { type: string }, category: { type: string }, files: { type: object, additionalProperties: { type: string } } }
