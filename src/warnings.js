@@ -75,7 +75,7 @@ const KINDS = [
     fixes: (list) => { const signs = [...new Set(list.map(signOf))].filter((c) => SIGNS[c] !== undefined); return signs.length ? [{ label: signs.length === 1 && SIGNS[signs[0]].trim() ? `Write ${signs[0]} as ${SIGNS[signs[0]]}` : 'Write them the LaTeX way', about: 'Everywhere in the text and the bibliography.', run: everywhere((p) => isTex(p) || /\.bib$/i.test(p), (s) => signs.reduce((t, c) => t.replaceAll(c, SIGNS[c]), s)) }] : []; } },
   { id: 'float', test: /float specifier changed/, title: 'Figures that cannot stay in place', why: '"h" alone means exactly here, which often has no room.', best: 0, fixes: [{ label: 'Also allow the top of a page', about: 'Changes [h] to [ht].', run: everywhere(isTex, (s) => s.replace(/(\\begin\{(?:figure|table)\*?\})\[(!?)h(!?)\]/g, '$1[$2h$3t]')) }] },
   { id: 'cite', test: /Citation [`'"].+?['"].*undefined/, title: 'Citations that are not in the bibliography', why: 'They show as a question mark.', name: (p) => quoted(p),
-    item: (p, ctx) => { const key = quoted(p); const near = closestKey(key, ctx.keys); return [near && { label: `Use ${near}`, run: swap(key, near, /\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^{}]*\}/g) }, { label: 'Look it up', cite: key }].filter(Boolean); } },
+    item: (p, ctx) => { const key = quoted(p); const near = closestKey(key, ctx.keys); return [near && { label: `Use ${near}`, run: swap(key, near, /\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:(?:\[[^\]]*\])*\{[^{}]*\})+/g) }, { label: 'Look it up', cite: key }].filter(Boolean); } },
   { id: 'ref', test: /Reference [`'"].+?['"].*undefined/, title: 'References to nothing', why: 'No \\label has this name, so it shows as a question mark.', name: (p) => quoted(p),
     item: (p, ctx) => { const near = closestKey(quoted(p), ctx.labels); return near ? [{ label: `Use ${near}`, run: swap(quoted(p), near, /\\[a-zA-Z]*ref\*?\{[^{}]*\}/g) }] : []; } },
   { id: 'label', test: /Label [`'"].+?['"] multiply defined/, title: 'The same label twice', why: 'A reference to it can go to the wrong place.', name: (p) => quoted(p), item: (p) => [{ label: 'Rename the second', run: second(quoted(p)) }] },
@@ -86,7 +86,7 @@ const KINDS = [
 ];
 const signOf = (p) => /character "(.+?)"/u.exec(p.message)?.[1] ?? /There is no (\S+)/u.exec(p.message)?.[1] ?? '';
 const quoted = (p) => /[`'"](.+?)['"]/.exec(p.message)?.[1] ?? '';
-const swap = (from, to, within) => everywhere(isTex, (s) => s.replace(within, (m) => m.replace(/\{([^{}]*)\}$/, (_a, list) => `{${list.split(',').map((k) => (k.trim() === from ? k.replace(from, () => to) : k)).join(',')}}`)));
+const swap = (from, to, within) => everywhere(isTex, (s) => s.replace(within, (m) => m.replace(/\{([^{}]*)\}/g, (_a, list) => `{${list.split(',').map((k) => (k.trim() === from ? k.replace(from, () => to) : k)).join(',')}}`)));
 const second = (name) => (ctx) => {
   let seen = false;
   for (const [p, s] of Object.entries(ctx.files).filter(([n]) => isTex(n))) {

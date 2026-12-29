@@ -1,16 +1,17 @@
-// Sends the project to the compile service and streams its progress.
+// Sends the project to the compile service of LaTeXic itself: the one in this app, or the server that this page came from.
+// Nothing else is ever asked to compile it. Its progress comes back line by line.
 import { api, readLines } from './api.js';
 import { writeZip } from 'latexic-engine/archive.mjs';
 
 const fromBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export async function compileProject(project, { onProgress, onStep, onPreview, minutes }) {
-  const query = new URLSearchParams({ id: project.id, main: project.main, limit: minutes });
+  const query = new URLSearchParams({ id: project.id, main: project.main, limit: minutes, ...(project.engine ? { engine: project.engine } : {}) });
   let res;
   try {
     res = await api(`compile?${query}`, { headers: { 'content-type': 'application/zip' }, body: writeZip(project.files, 0) });
   } catch {
-    throw new Error('The LaTeXic server cannot be reached. Your work is saved; start the server and compile again.');
+    throw new Error(`The LaTeXic server cannot be reached. Your work is saved; start the server and compile again.${/\.typ$/i.test(project.main) ? ' Typst documents can also be compiled in this browser: Settings, Compiling.' : ''}`);
   }
   if (!res.ok) throw new Error((await res.text()) || `The compile service answered with an error (${res.status}).`);
   let result = null;

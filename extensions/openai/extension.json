@@ -3,8 +3,21 @@
   "name": "OpenAI",
   "version": "1.0.0",
   "description": "Chat with OpenAI's models about your document. Needs your own API key.",
-  "permissions": ["ai", "read", "write", "link"],
-  "lib": ["chat"],
+  "category": "ai",
+  "keywords": [
+    "gpt",
+    "chat",
+    "assistant"
+  ],
+  "permissions": [
+    "ai",
+    "read",
+    "write",
+    "link"
+  ],
+  "lib": [
+    "chat"
+  ],
   "desktop": true,
   "icon": "icon.svg",
   "place": "side"

@@ -88,3 +88,11 @@ test('wrong use explains itself', async () => {
   for (const args of [['compile', 'missing'], ['new', 'nope'], ['--what'], ['run'], ['install', 'python'], ['compile', 'r']]) assert.equal((await latexic(args)).code, 2, args.join(' '));
   assert.ok(!(await readdir(dir)).includes('nope'));
 });
+test('engines are listed, and one that is not there is not replaced', async () => {
+  const list = JSON.parse((await latexic(['engines', '--json'])).out);
+  assert.deepEqual(list.map((e) => e.id).slice(0, 4), ['tectonic', 'pdflatex', 'xelatex', 'lualatex']);
+  assert.ok(list[0].available && list[0].isDefault);
+  const wrong = await latexic(['compile', '--engine', 'word']);
+  assert.equal(wrong.code, 2);
+  assert.match(wrong.out, /There is no engine "word"/);
+});

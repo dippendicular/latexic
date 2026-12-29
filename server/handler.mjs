@@ -59,6 +59,7 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
       } break;
       case 'POST /api/zoom': if (shell) { shell.zoom((await request.json()).zoom); return json({}); } break;
       case 'GET /api/features': return json({ code: !!runner, terminal: !!terminal, programs: !!programs, ai: !!ai, git: !!git, control: control ? control.status() : null });
+      case 'GET /api/engines': return json(await engine.engines({ refresh: url.searchParams.has('refresh') }));
       case 'POST /api/control': if (control) { control.set((await request.json()).on === true); return json(control.status()); } break;
       case 'GET /api/extensions': if (extensions) return json(await extensions.list()); break;
       case 'GET /api/extensions/code': case 'GET /api/extensions/readme': if (extensions) {
@@ -103,7 +104,7 @@ export function createHandler({ distDir, engine, control, shell, disk, terminal,
         const send = (o) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(o)}\n`)); } catch { open = false; } };
         try {
           const r = await engine.compile({
-            id: url.searchParams.get('id') ?? 'default', main: url.searchParams.get('main') ?? undefined, files,
+            id: url.searchParams.get('id') ?? 'default', main: url.searchParams.get('main') ?? undefined, files, engine: url.searchParams.get('engine') ?? undefined,
             timeLimit: Number(url.searchParams.get('limit')) * 60000 || undefined,
             onProgress: (message, percent) => send({ type: 'progress', message, percent }),
             onStep: (step) => send({ type: 'step', step }),

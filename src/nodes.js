@@ -82,6 +82,7 @@ const RawInline = atom('rawInline', {
   draw: (dom, node, context) => {
     const m = /^\\(\w+)\*?(?:\[[^\]]*\])*\{([\s\S]*)\}$/.exec(node.attrs.latex);
     dom.title = node.attrs.latex;
+    if (/^\\sep\s*$/.test(node.attrs.latex)) { dom.dataset.kind = 'sep'; dom.textContent = '·'; return; } // between keywords
     dom.dataset.kind = !m ? 'raw' : /cite/i.test(m[1]) ? 'cite' : /ref$/i.test(m[1]) ? 'ref' : m[1] === 'footnote' ? 'note' : 'raw';
     dom.classList.toggle('n-wrong', dom.dataset.kind === 'cite' && !context?.citesOk(node.attrs.latex));
     if (dom.classList.contains('n-wrong')) dom.title += '\nNot in any .bib file. Right-click to check.';

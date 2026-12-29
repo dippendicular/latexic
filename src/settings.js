@@ -2,6 +2,7 @@
 import { h } from './ui.js';
 import { readJson } from './jsonc.js';
 import { SHORTCUTS, commandFor, keysFor, keysOf, showKeys, validShortcuts } from './shortcuts.js';
+import { validProfile } from './profile.js';
 import { PAGES, validPage, validTheme } from './theme.js';
 
 export const DEFAULTS = {
@@ -9,9 +10,9 @@ export const DEFAULTS = {
   codeFont: 'default', codeSize: 14, codeLine: 1.5, codeColours: 'standard', palette: 'latexic', customTheme: null, timer: true, timerIdle: 3, wordCount: 'manuscript', numbers: true, wrap: true, activeLine: true, brackets: true, complete: true, indent: 2, codeSpell: false,
   keys: 'standard', ruler: 0, blink: true, ligatures: false, spaces: 'none', matchBrackets: true, sameWords: true, pastEnd: false, indentTab: false,
   openIn: 'last', mode: 'code', visualSize: 17, visualWidth: 760, visualFont: 'serif', visualSpell: true, showCode: false, visualLine: 1.55, visualAlign: 'left', visualColours: 'app', visualCustom: null, citeText: 'author',
-  auto: true, delay: 150, compileOnOpen: true, compileOnSave: true, warnings: true, limit: 15, logOnError: false,
+  auto: true, typstHere: false, mergeExperiment: false, delay: 150, compileOnOpen: true, compileOnSave: true, warnings: true, limit: 15, logOnError: false,
   pdfZoom: 'page-width', pdfDark: false, pdfSpread: 0, pdfScroll: 0, pdfJump: true, pdfName: 'project',
-  versionEvery: -1, versionKeep: 200, author: '', online: false, email: '', paper: 'template', docSize: 'template', fileSort: 'name', recentSort: 'date', shortcuts: {}, tasks: {},
+  versionEvery: -1, versionKeep: 200, author: '', profile: {}, online: false, email: '', paper: 'template', docSize: 'template', fileSort: 'name', recentSort: 'date', shortcuts: {}, tasks: {},
   files: 240, preview: 46,
 };
 
@@ -24,7 +25,7 @@ const onOff = (key, label, help) => ({ key, label, help, type: 'switch' });
 const range = (key, label, min, max, step, show, help) => ({ key, label, help, type: 'range', min, max, step, show });
 export const ACCENTS = { blue: 'Blue', teal: 'Teal', green: 'Green', purple: 'Purple', pink: 'Pink', red: 'Red', orange: 'Orange', grey: 'Grey' };
 
-/** `on` says what this computer offers: { desktop, programs }. */
+/** `on` says what this computer offers: { desktop, programs }; `all` gives every setting there is. */
 const sections = (on) => [
   { id: 'appearance', title: 'Appearance', items: [
     choice('theme', 'Theme', { system: 'Same as the system', light: 'Light', dark: 'Dark' }),
@@ -81,6 +82,8 @@ const sections = (on) => [
     onOff('compileOnOpen', 'Compile when a project opens', 'The last PDF is shown either way.'), onOff('compileOnSave', `Compile on ${MOD}S`),
     onOff('warnings', 'Show warnings', 'And notes about the layout. Errors and citations that are missing are always shown.'), onOff('logOnError', 'Open the log when there are errors'),
     choice('limit', 'Stop a compile after', { 1: '1 minute', 3: '3 minutes', 5: '5 minutes', 15: '15 minutes' }, 'The first compile with new packages downloads them, which takes longer.'),
+    (on.all || !on.desktop) && onOff('typstHere', 'Typst in this browser', 'Compiles Typst documents without the server, also offline. Typst 0.14.2 is downloaded the first time (35 MB). Packages of Typst do not work here.'),
+    !on.desktop && { custom: 'kept', label: 'Downloaded for this browser', words: 'storage opfs cache typst size' },
   ] },
   { id: 'pdf', title: 'PDF preview', items: [
     choice('pdfZoom', 'Zoom', { 'page-width': 'Fit the width', 'page-fit': 'Fit the whole page', 0.75: '75%', 1: '100%', 1.25: '125%', 1.5: '150%', 2: '200%' }),
@@ -97,7 +100,8 @@ const sections = (on) => [
     choice('versionEvery', 'Save a version', { '-1': 'After every change', 1: 'Every minute', 5: 'Every 5 minutes', 15: 'Every 15 minutes', 60: 'Every hour', 0: `Only on open, close and ${MOD}S` }, 'A few seconds after you stop typing, or at the times you choose. Your work itself is always saved as you type.'),
     choice('versionKeep', 'Automatic versions to keep', { 20: 'The last 20', 60: 'The last 60', 200: 'The last 200', 100000: 'All of them' }, 'Before that, one for each hour of the last two days is kept, then one a day. Versions you save yourself are never removed.'),
   ] },
-  { id: 'writing', title: 'New documents', items: [
+  { id: 'writing', title: 'You and new documents', items: [
+    { custom: 'profile', label: 'Your profile', words: 'picture username orcid github linkedin scholar website affiliation university' },
     { key: 'author', label: 'Your name', type: 'text', help: 'Filled in when you start from a template.' },
     { key: 'email', label: 'Your email', type: 'text', help: 'Filled in too, and kept only in LaTeXic on this device.' },
     choice('paper', 'Paper', { template: 'As in the template', a4paper: 'A4', letterpaper: 'US Letter' }, 'For articles, reports, books and letters. Journals and slides keep their own.'),
@@ -114,7 +118,7 @@ const COLOUR = '"#rrggbb"';
 /** What each setting is called and can be: key -> { label, help, section, options, what, fine(value) }. */
 export function schema() {
   const all = {};
-  for (const s of sections({ desktop: true, programs: true })) for (const { key, label, help, options, type, min, max } of s.items) {
+  for (const s of sections({ desktop: true, programs: true, all: true })) for (const { key, label, help, options, type, min, max } of s.items) {
     if (!key) continue;
     const list = options ?? (type === 'colours' ? Object.entries(ACCENTS) : type === 'text' ? null : type === 'range' ? null : [[true, 'On'], [false, 'Off']]);
     all[key] = {
@@ -125,6 +129,8 @@ export function schema() {
   all.mode = { label: 'Editor on screen', help: 'Follows the Code and Visual buttons.', section: 'Visual editor', what: '"code", "visual"', fine: (v) => v === 'code' || v === 'visual' };
   all.customTheme = { label: 'My colours', help: 'Used when "palette" is "custom".', section: 'Appearance', what: `{ "light": { "bg": ${COLOUR}, … }, "dark": { … } }`, fine: (v) => v === null || validTheme(v) };
   all.visualCustom = { label: 'My colours for the page', help: 'Used when "visualColours" is "custom".', section: 'Visual editor', what: `{ "page": ${COLOUR}, "around": …, "text": …, "headings": …, "links": … }`, fine: (v) => v === null || validPage(v) };
+  all.profile = { label: 'Your profile', help: 'Easier to change on the first screen. Kept on this device.', section: 'You and new documents', what: '{ "username": …, "role": …, "affiliation": …, "field": …, "orcid": …, "scholar": …, "github": …, "linkedin": …, "website": … }', fine: validProfile };
+  all.mergeExperiment = { label: 'Merging experiment', help: 'For development. Also keeps projects in a form that can be merged; see docs/ARCHITECTURE.md.', section: 'Files and versions', what: 'true, false', fine: (v) => typeof v === 'boolean' };
   all.shortcuts = { label: 'Keyboard shortcuts', help: `Your own keys, such as { "compile": "Ctrl+B" }. "" switches one off. Names: ${Object.keys(SHORTCUTS).join(', ')}.`, section: 'Keyboard', what: '{ "name": "Ctrl+Shift+K" }', fine: validShortcuts };
   all.tasks = { label: 'Tasks', help: 'The commands of each project, from the Tasks menu of the terminal. They run programs, so do not copy them from strangers.', section: 'Programs', what: '{ "project": { "list": […] } }', fine: isObject };
   return all;

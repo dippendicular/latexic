@@ -5,9 +5,10 @@ import { h, dialog, confirmDialog, toast } from './ui.js';
 import { api, getJson, stream } from './api.js';
 import * as store from './store.js';
 import { API_VERSION, NEEDS, PERMISSIONS, apiProblem, frameAddress, readManifest } from './extensionmanifest.js';
-import { LIMITS, atMost, createMeter } from './extensionwatch.js';
+import { LIMITS, atMost, createMeter, createPace } from './extensionwatch.js';
 import { createExtensionView } from './extensionview.js';
-import { decode } from 'latexic-engine/project.js';
+import { decode, encode } from 'latexic-engine/project.js';
+import { safePath } from 'latexic-engine/archive.mjs';
 
 export { readManifest };
 const VARIABLES = ['--bg', '--sunk', '--panel', '--raised', '--raised-hover', '--hover', '--line', '--edge', '--ink', '--muted', '--accent', '--tint', '--fill', '--on-fill', '--good', '--error', '--warn'];
@@ -161,7 +162,9 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
   }
   const note = (x, message) => { x.log = [{ time: Date.now(), message: String(message).slice(0, 500) }, ...x.log].slice(0, 20); };
   // Whoever does not answer for a while is stuck. A frame that is only slow gets more than one chance.
+  const pace = createPace(LIMITS.every);
   setInterval(() => {
+    if (pace.late()) return;
     for (const [id, it] of live) {
       if (!it.port || it.closing) continue;
       if (++it.silent > LIMITS.silent) halt(id, 'It stopped answering.');
@@ -199,6 +202,12 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     } catch (e) { error = e?.message ?? String(e); }
     try { it.port?.postMessage({ reply: m.id, value, error }); } catch { it.port?.postMessage({ reply: m.id, error: 'The answer could not be sent.' }); }
   }
+  const isData = (v) => typeof v === 'string' || v instanceof ArrayBuffer || ArrayBuffer.isView(v);
+  const filesOf = (files) => {
+    const list = Object.entries(files && typeof files === 'object' ? files : {});
+    if (!list.length || list.length > 5000 || list.some(([p, v]) => safePath(p) !== p || !isData(v))) throw new Error('These files cannot be used.');
+    return Object.fromEntries(list.map(([p, v]) => [p, typeof v === 'string' ? encode(v) : new Uint8Array(v.buffer ?? v, v.byteOffset ?? 0, v.byteLength)]));
+  };
   const text = (s, max = 200) => String(s ?? '').slice(0, max);
   const methods = {
     command(_x, it, id, title) { it.commands.set(text(id), text(title)); changed(); },
@@ -216,6 +225,20 @@ export function createExtensions({ host, desktop, side, bottom, show, changed })
     },
     files: () => host.files(), read: (_x, _it, path) => host.read(text(path, 500)), document: () => host.document(),
     write: (_x, _it, path, value) => host.write(text(path, 500), String(value)), insert: (_x, _it, value) => host.insert(String(value)),
+    bytes: (_x, _it, path) => host.bytes(text(path, 500)), pdf: () => host.pdf(),
+    /** Gives the person a file, or a zip when `content` is { path: text or bytes }. */
+    async save(x, _it, name, content) {
+      const n = text(name, 100).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+/, '') || 'file';
+      if (!x.builtIn && !(await confirmDialog(`Let "${x.manifest.name}" save a file?`, n, 'Save'))) throw new Error('Not allowed.');
+      host.save(n, isData(content) ? content : filesOf(content));
+    },
+    /** Makes a project of its own and opens it. The one that was open stays as it is. */
+    async newProject(x, _it, name, files) {
+      const all = filesOf(files);
+      const n = text(name, 80).trim() || 'New project';
+      if (!x.builtIn && !(await confirmDialog(`Let "${x.manifest.name}" make a new project?`, `"${n}", with ${Object.keys(all).length} files.`, 'Make it'))) throw new Error('Not allowed.');
+      await host.createProject(n, all);
+    },
     async terminal(x, _it, command, title) {
       const c = text(command, 2000).replace(/[\r\n]+/g, ' ');
       // The person always sees what is going to run, unless it came with LaTeXic and they pressed its button.

@@ -36,7 +36,7 @@ export function parseProblems(stderr, log, files, main, blg = '') {
     if (!m) continue;
     const [, severity, rest] = m;
     // Chatter that says nothing about the document.
-    if (/^\s{2,}\S|Requested font "|^\S+:\d+:\s+->|warnings were issued by|ToUnicode CMap|nullfont|Object @page\.\d+ already defined|xdvipdfmx|did not produce ".*\.xdv"/.test(rest)) continue;
+    if (/^\s{2,}\S|Requested font "|^\S+:\d+:\s+->|warnings were issued by|ToUnicode CMap|nullfont|Object @page\.\d+ already defined|xdvipdfmx|omitting circular Makefile|did not produce ".*\.xdv"/.test(rest)) continue;
     const at = /^(.*?):(\d+): (.*)$/.exec(rest);
     if (at) {
       const file = resolveFile(at[1], files);

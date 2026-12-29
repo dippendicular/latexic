@@ -9,7 +9,7 @@ const command = (names, args = 1) => new RegExp(`\\\\(?:${names})(?![A-Za-z])\\*
 // Commands of which nothing is read as text.
 const SILENT = command('[A-Za-z]*cite[A-Za-z]*|[A-Za-z]*ref|label|input|include|subfile|includegraphics|bibliography|bibliographystyle|addbibresource|usepackage|vspace|hspace|url|author|date|ead|email|orcid|affiliation|affil|address|institute|thanks|cortext|pagestyle|thispagestyle|setlength|setcounter|definecolor|lstset|hypersetup|graphicspath|newcommand|renewcommand|providecommand|DeclareMathOperator|newtheorem|color');
 const plain = (s) => s.replace(/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|newtheorem|setlength|setcounter|definecolor)\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\]\s*)*(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*)*/g, ' ')
-  .replace(command('href|textcolor|colorbox', 1), ' ').replace(SILENT, ' ').replace(/\\(?:begin|end)\s*\{[^{}]*\}(?:\[[^\]]*\])?/g, ' ')
+  .replace(command('href|textcolor|colorbox', 1), ' ').replace(/\\[A-Za-z]*cites\*?(?:\([^()]*\)){0,2}(?:\s*(?:\[[^\]]*\]\s*)*\{[^{}]*\})+/g, ' ').replace(SILENT, ' ').replace(/\\(?:begin|end)\s*\{[^{}]*\}(?:\[[^\]]*\])?/g, ' ')
   .replace(/\\[`'^"~=.]\{?([A-Za-z])\}?/g, '$1').replace(/\\[A-Za-z@]+\*?(?:\[[^\]]*\])?/g, ' ').replace(/\\./g, ' ');
 
 /** { manuscript, abstract, captions, tables, bibliography, maths } where all are words, but `maths` counts formulas. */

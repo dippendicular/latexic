@@ -1,12 +1,12 @@
 // What extension.json can say, and which versions of the extension API this program has.
 
 /** Goes up in the second number when something is added, and in the first when something that extensions use changes. */
-export const API_VERSION = '1.1';
+export const API_VERSION = '1.2';
 export const PERMISSIONS = {
   read: 'Read the files of the open project', write: 'Change the files of the open project', notify: 'Show notifications', terminal: 'Ask to run commands in the terminal', git: 'Use Git in the folder of the open project', link: 'Open web pages in your browser', ai: 'Ask the AI services that you set up, with your account', network: 'Send and receive data on the internet',
 };
 /** Which permission a call needs. A call that is not here needs none. */
-export const NEEDS = { files: 'read', read: 'read', document: 'read', write: 'write', insert: 'write', image: 'write', notify: 'notify', terminal: 'terminal', openLink: 'link', aiStatus: 'ai', aiKey: 'ai', aiAsk: 'ai', aiPull: 'ai', aiStop: 'ai', fetch: 'network', git: 'git' };
+export const NEEDS = { files: 'read', read: 'read', document: 'read', write: 'write', insert: 'write', image: 'write', bytes: 'read', pdf: 'read', newProject: 'write', notify: 'notify', terminal: 'terminal', openLink: 'link', aiStatus: 'ai', aiKey: 'ai', aiAsk: 'ai', aiPull: 'ai', aiStop: 'ai', fetch: 'network', git: 'git' };
 export const CATEGORIES = { references: 'References', writing: 'Writing', figures: 'Figures', data: 'Data and code', ai: 'AI', tools: 'Tools' };
 const SITE = /^(?:[a-z0-9-]+\.)+[a-z0-9-]+$|^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 

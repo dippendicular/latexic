@@ -39,9 +39,9 @@ export function createProgressView() {
     } else doing = 'Finishing the last pages';
     round.count.textContent = round.pieces.length ? `${round.rows.filter((r) => r.classList.contains('done')).length} of ${round.pieces.length}` : '';
   }
-  const close = () => {
+  const close = (last = false) => {
     if (!round) return;
-    round.box.open = false;
+    round.box.open = last; // the last one stays open: that is what became of the document
     round.box.classList.add('done');
     for (const r of [...round.rows, ...round.extra.values()]) { r.classList.remove('now'); r.classList.add('done'); }
     round.count.textContent = `${round.pageCount ? `${round.pageCount} ${round.pageCount === 1 ? 'page' : 'pages'}, ` : ''}done`;
@@ -65,7 +65,7 @@ export function createProgressView() {
       if (s.type === 'round') {
         if (fresh) { fresh = false; round = null; rounds.replaceChildren(); meter.hidden = false; about.hidden = true; node.classList.remove('failed'); }
         close();
-        const rows = s.pieces.map((p) => h(`li.piece.${p.kind}`, { style: `--level:${p.kind === 'section' ? Math.max(0, p.level ?? 0) : 0}`, title: p.file }, h('i.mark'), KIND[p.kind] ? h('small', {}, KIND[p.kind]) : null, h('span', {}, shortName(p))));
+        const rows = s.pieces.map((p) => h(`li.piece.${p.kind}`, { style: `--level:${p.kind === 'section' ? Math.max(0, p.level ?? 0) : 0}`, title: p.file }, h('i.mark'), KIND[p.kind] ? h('small', {}, KIND[p.kind]) : null, h('span', {}, shortName(p)), p.page ? h('small.piece-page', {}, `page ${p.page}`) : null));
         const count = h('small');
         const stages = h('ul.stages');
         const title = h('span', {}, NAMES(s.round, s.of));
@@ -84,7 +84,7 @@ export function createProgressView() {
     },
     /** Ends a run. Without steps in it there is nothing to change. */
     finish(message, ok) {
-      if (!fresh) { if (ok) close(); else { round?.row?.classList.add('stopped'); node.classList.add('failed'); } }
+      if (!fresh) { if (ok) close(true); else { round?.row?.classList.add('stopped'); node.classList.add('failed'); } }
       if (ok && !fresh) { percent.textContent = ''; meter.hidden = true; }
       if (!fresh || !rounds.firstChild) now.textContent = message;
       doing = '';

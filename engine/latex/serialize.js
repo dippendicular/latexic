@@ -1,5 +1,6 @@
 // Visual document (ProseMirror JSON) -> LaTeX.
-import { HEADINGS, RULE, countColumns } from './parse.js';
+import { carryOver } from './merge.js';
+import { HEADINGS, RULE, countColumns, parseBlocks } from './parse.js';
 
 const ESCAPES = {
   '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', $: '\\$', '&': '\\&', '#': '\\#', '%': '\\%', _: '\\_',
@@ -174,9 +175,24 @@ function serializeBlocks(nodes, ctx, compact = false) {
   return out;
 }
 
+const words = (k, v) => (k === 'tight' ? undefined : v?.type === 'mathBlock' ? { ...v, attrs: { ...v.attrs, latex: v.attrs.latex.replace(/\s+/g, ' ') } } : v);
+/** What a piece of source means, to compare two of them. */
+const meaning = (s, ctx) => JSON.stringify(parseBlocks(s, { chapters: ctx.chapters }).blocks.map((b) => b.node), words).replaceAll(',"attrs":{}', '');
+
+/** The source of `nodes`, which came in the place of the blocks `old`. */
+function rewrite(nodes, old, ctx) {
+  const text = serializeBlocks(nodes, ctx);
+  if (!text || !old.length) return text;
+  const source = old.map((b, i) => (i ? b.gap : '') + b.src).join('');
+  const before = serializeBlocks(old.map((b) => (b.key ? JSON.parse(b.key) : b.node)), { packages: new Set(), chapters: ctx.chapters });
+  const merged = carryOver(source, before, text);
+  // Only when it says exactly what the page shows.
+  return merged !== null && merged.trim() && meaning(merged, ctx) === meaning(text, ctx) ? merged.trim() : text;
+}
+
 /**
  * Writes a whole file. `origin` is the parsed document it came from, with a `key` on each block.
- * Blocks that still match their key are written back exactly as they were.
+ * Blocks that still match their key are written back exactly as they were. Of the others only what changed is written anew.
  */
 export function serializeDocument(nodes, origin, opts = {}) {
   const ctx = { packages: new Set(), chapters: opts.chapters };
@@ -186,15 +202,38 @@ export function serializeDocument(nodes, origin, opts = {}) {
   let out = '';
   let previous = -1;
   let last = -1;
-  for (const node of nodes) {
+  const found = nodes.map((node) => {
     const places = byKey.get(JSON.stringify(node)) ?? [];
     const at = places.find((i) => i > previous) ?? places[0] ?? -1;
-    const text = at >= 0 ? origin.blocks[at].src : serializeBlock(node, ctx);
-    if (!text) continue;
-    if (!out) out = (at === 0 ? origin.blocks[0].gap : origin.blocks[0]?.gap || (origin.head ? '\n' : '')) + text;
-    else out += (at > 0 && last === at - 1 ? origin.blocks[at].gap : node.attrs?.tight ? '\n' : '\n\n') + text;
-    last = at;
     if (at >= 0) previous = at;
+    return at;
+  });
+  const used = new Set(found);
+  const add = (text, at, tight) => {
+    if (!out) out = (at === 0 ? origin.blocks[0].gap : origin.blocks[0]?.gap || (origin.head ? '\n' : '')) + text;
+    else out += (at > 0 && last === at - 1 ? origin.blocks[at].gap : tight ? '\n' : '\n\n') + text;
+  };
+  for (let i = 0; i < nodes.length;) {
+    if (found[i] >= 0) {
+      add(origin.blocks[found[i]].src, found[i], nodes[i].attrs?.tight);
+      last = found[i++];
+      continue;
+    }
+    // Changed blocks that follow each other, and the blocks that stood in their place.
+    let end = i;
+    while (end < nodes.length && found[end] < 0) end++;
+    const from = last + 1;
+    const to = end < nodes.length ? found[end] : origin.blocks.length;
+    const old = [];
+    for (let k = from; k < to && !used.has(k); k++) old.push(origin.blocks[k]);
+    const run = nodes.slice(i, end);
+    const text = rewrite(run, old, ctx);
+    if (text) {
+      const same = old.length && !old[0].node.attrs?.tight === !run[0].attrs?.tight;
+      add(text, same ? from : -1, run[0].attrs?.tight);
+      last = old.length ? from + old.length - 1 : -1;
+    }
+    i = end;
   }
   const trail = origin.trail || (origin.tail || out ? '\n' : '');
   const unchanged = last === origin.blocks.length - 1 && last >= 0;

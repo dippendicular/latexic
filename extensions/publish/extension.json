@@ -1,0 +1,14 @@
+{
+  "id": "publish",
+  "name": "LaTeXic Publish",
+  "version": "1.0.0",
+  "api": "1.2",
+  "description": "Gets a paper ready to hand in: checks against the rules of a journal, an anonymous copy, a cover letter, a package, and other publishers' formats.",
+  "category": "writing",
+  "keywords": ["submission", "journal", "conference", "double-blind", "anonymous", "cover letter", "guidelines", "IEEE", "ACM", "Elsevier", "Springer"],
+  "permissions": ["read", "write", "link"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "doc", "plain", "profiles", "convert"]
+}

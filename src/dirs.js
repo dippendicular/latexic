@@ -3,6 +3,7 @@
 // handle, which is kept in IndexedDB. After a restart it may ask again before a handle can be used.
 import { MAX_TOTAL, safePath } from 'latexic-engine/archive.mjs';
 import { detectMain } from 'latexic-engine/project.js';
+import { mergeMeta } from 'latexic-engine/projectmeta.js';
 import * as store from './store.js';
 
 export const supported = 'showDirectoryPicker' in globalThis;
@@ -40,7 +41,7 @@ async function locate(dir, name, create = false) {
 const fileAt = (dir, name) => orNull(locate(dir, name).then(([d, n]) => d.getFileHandle(n)).then((h) => h.getFile()));
 const bytesOf = async (file) => new Uint8Array(await file.arrayBuffer());
 const readMeta = async (dir) => { try { const m = JSON.parse(await (await fileAt(dir, `${META}/project.json`)).text()); return typeof m.id === 'string' ? m : null; } catch { return null; } };
-const writeMeta = async (dir, { id, name, main, updated, count }) => write(await dir.getDirectoryHandle(META, { create: true }), 'project.json', JSON.stringify({ id, name, main, updated, count }, null, 2));
+const writeMeta = async (dir, now) => write(await dir.getDirectoryHandle(META, { create: true }), 'project.json', JSON.stringify(mergeMeta(await readMeta(dir), now), null, 2));
 
 async function* walk(dir, prefix = '') {
   for await (const [name, h] of dir.entries()) {
@@ -168,7 +169,7 @@ export const loadProject = (id) => inTurn(async () => {
   const seen = new Map();
   const files = await readAll(p.handle, seen);
   synced = { id, files: { ...files }, seen };
-  return { id, name: meta.name, main: files[meta.main] ? meta.main : detectMain(files), updated: meta.updated, files };
+  return { id, name: meta.name, main: files[meta.main] ? meta.main : detectMain(files), updated: meta.updated, engine: meta.engine, files };
 });
 
 async function create(name) {
@@ -182,7 +183,7 @@ async function create(name) {
 
 /** Writes what changed. Resolves to the names of files that others changed at the same time, whose copies were kept. */
 export const saveProject = (p) => {
-  const now = { id: p.id, name: p.name, main: p.main, updated: p.updated, count: Object.keys(p.files).length };
+  const now = { id: p.id, name: p.name, main: p.main, engine: p.engine, updated: p.updated, count: Object.keys(p.files).length };
   const files = { ...p.files };
   return inTurn(async () => {
     let place = places.get(now.id);

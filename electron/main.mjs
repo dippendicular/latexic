@@ -18,6 +18,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'app://latexic';
 
 // A fixed custom origin needs no network port, and keeps saved projects in one place between launches.
+// Gives every extension a process of its own, so one that hangs cannot freeze the window.
+app.commandLine.appendSwitch('enable-features', 'IsolateSandboxedIframes');
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);

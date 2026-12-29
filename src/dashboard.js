@@ -122,43 +122,29 @@ function recentDays(sum, all, projects) {
       : h('p.muted', {}, 'What you do shows here day by day.'));
 }
 
-/** What the last compile left to do. */
-export function stateOf(mine) {
-  const s = mine.state;
-  if (!s) return h('span.pin-state', {}, 'Not compiled yet');
-  const some = (n, one, more) => n && `${n} ${n === 1 ? one : more}`;
-  const text = s.errors ? some(s.errors, 'error to fix', 'errors to fix') : [some(s.citations, 'citation issue', 'citation issues'), some(s.warnings, 'warning', 'warnings')].filter(Boolean).join(', ');
-  return h(`span.pin-state.${s.errors ? 'bad' : text ? 'warn' : 'good'}`, {}, text ? (s.errors ? text : `Compiles, with ${text}`) : 'Compiles without problems');
-}
-/** How far the document is: towards the number of words that was set, or else the sections that have text. */
-export function progressOf(mine) {
-  const { goal, words = 0, sections } = mine;
-  if (!goal && !sections?.total) return null;
-  const part = Math.min(1, goal ? words / goal : sections.done / sections.total);
-  const text = goal ? `${Math.floor(part * 100)}% of ${number(goal)} words` : `${sections.done} of ${sections.total} ${sections.total === 1 ? 'section has' : 'sections have'} text`;
-  return h('span.pin-progress', {}, h('span.bar-track', { 'aria-hidden': 'true' }, h('i', { style: `width:${part * 100}%` })), h('span', {}, text));
-}
+/** What a project is about: what somebody wrote, or else what its files say. */
+export const aboutProject = (mine) => ({ text: mine.own?.text || mine.about?.text || '', topics: mine.own?.topics?.length ? mine.own.topics : mine.about?.topics ?? [] });
+const topicList = (topics, most) => (topics.length ? h('span.topics', {}, topics.slice(0, most).map((t) => h('span.topic', {}, t))) : null);
 
 /** `projects` as listed, `thumbs` their first pages. `page(id)` makes the picture of a project. */
-export function drawOverview({ projects, picture, author, open, settings }) {
+export function drawOverview({ projects, picture, me, open }) {
   const all = allTimes();
   const sum = summary(all);
-  const initials = author.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, i, l) => i === 0 || i === l.length - 1).join('').toUpperCase();
   const words = projects.reduce((a, p) => a + (all[p.id]?.words ?? 0), 0);
   const facts = [['Today', span(sum.since(1))], ['Last 7 days', span(sum.since(7))], ['In all', span(sum.total)], ['Days in a row', String(sum.streak)], ['Projects', String(projects.length)], ...(words ? [['Words', number(words)]] : [])];
   // What was worked on in the last two weeks, most first; then whatever was changed last.
   const busy = [...projects].sort((a, b) => sum.since(14, b.id) - sum.since(14, a.id) || b.updated - a.updated).slice(0, 4);
   return h('div.overview', {},
-    h('aside.me', {}, h('div.avatar', { 'aria-hidden': 'true' }, initials || h('i')), author ? h('h2', {}, author) : h('button.quiet', { type: 'button', id: 'add-name', onclick: settings }, 'Add your name'),
+    h('aside.me', {}, me,
       h('dl', {}, facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))),
     h('div.overview-main', {},
       h('section', {}, h('h2', {}, 'Working on'), h('div.pinned', {}, busy.map((p) => {
         const mine = all[p.id] ?? {};
         const week = sum.since(7, p.id);
+        const { text, topics } = aboutProject(mine);
         return h('button.pin', { type: 'button', 'data-project': p.id, title: p.path, onclick: () => open(p.id) }, picture(p.id), h('div.pin-text', {}, h('strong', {}, p.name),
-          h('span.pin-last', { title: mine.section ? `${mine.section.title}, in ${mine.section.file}` : null }, mine.section ? ['Last in ', h('b', {}, mine.section.title), `, ${ago(p.updated)}`] : `Changed ${ago(p.updated)}`),
-          h('span', {}, [mine.pages && `${mine.pages} ${mine.pages === 1 ? 'page' : 'pages'}`, mine.words && `${number(mine.words)} words`, `${p.count} ${p.count === 1 ? 'file' : 'files'}`].filter(Boolean).slice(0, 2).join(', '), h('span.pin-time', {}, week >= 60 ? `${long(week)} this week` : 'No work this week')),
-          stateOf(mine), progressOf(mine)));
+          text ? h('span.pin-about', { title: text }, text) : null, topicList(topics, 4),
+          h('span', {}, `Worked on ${ago(p.updated)}`, h('span.pin-time', {}, week >= 60 ? `${long(week)} this week` : mine.total >= 60 ? `${long(mine.total)} in all` : ''))));
       }))),
       yearOfWork(sum), h('div.two', {}, byProject(sum, all, projects, open), recentDays(sum, all, projects))));
 }

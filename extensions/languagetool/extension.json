@@ -1,0 +1,15 @@
+{
+  "id": "languagetool",
+  "name": "LanguageTool",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Checks spelling and grammar in many languages and knows which parts are LaTeX.",
+  "category": "writing",
+  "keywords": ["grammar", "spelling", "proofreading", "style"],
+  "permissions": ["read", "write", "network", "link"],
+  "hosts": ["api.languagetool.org", "http://localhost:8081"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "plain"]
+}

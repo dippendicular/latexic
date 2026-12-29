@@ -89,3 +89,10 @@ test('leaves no folders behind', async () => {
   assert.deepEqual(await readdir(dir), []);
   await rm(dir, { recursive: true });
 });
+test('HTTP: lists the engines, and refuses one that is not offered', async () => {
+  const { engines } = await (await fetch(at(open, '/v1/engines'))).json();
+  assert.equal(engines.find((e) => e.default).id, 'tectonic');
+  const r = await send('/v1/compile?engine=word', { files: { 'main.tex': DOC('x') } });
+  assert.equal(r.status, 400);
+  assert.equal((await r.json()).code, 'UNKNOWN_ENGINE');
+});

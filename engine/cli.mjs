@@ -4,7 +4,7 @@ import { existsSync, readFileSync, watch as watchFolder } from 'node:fs';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { CATEGORIES, InputError as Usage, TEMPLATES, checkCitations, createEngine, loadProject, readFolder } from './index.mjs';
+import { CATEGORIES, DEFAULT_ENGINE, ENGINES, EngineError, InputError as Usage, TEMPLATES, checkCitations, createEngine, loadProject, readFolder } from './index.mjs';
 import { serveApi } from './http.mjs';
 import { TOOLS, toolFor } from './runner.mjs';
 
@@ -12,13 +12,14 @@ const dataDir = process.env.LATEXIC_CLI_DATA;
 
 const HELP = `Latexic: write, compile and check LaTeX from the command line
 
-  latexic compile [path]             Make a PDF from a .tex file, a folder or a .zip
+  latexic compile [path]             Make a PDF from a .tex or .typ file, a folder or a .zip
   latexic watch [path]               Compile again whenever a file changes
   latexic new <template> [folder]    Start a project from a template
   latexic templates                  List the templates
   latexic check [path]               Check citations against the .bib files
   latexic run <file>                 Run a program (Python, JavaScript, C, C++, Java, R, Go)
   latexic tools                      Show installed languages and packages
+  latexic engines                    Show the compilers, and which are on this computer
   latexic serve                      Answer HTTP requests from other programs (port 4681)
   latexic setup                      Download the TeX engine now, not at the first compile
   latexic install <kind> <name...>   Install: python <packages>, node <packages>, or tool <language>
@@ -26,11 +27,13 @@ const HELP = `Latexic: write, compile and check LaTeX from the command line
 Options
   -o, --output <file>   Where to save the PDF (default: beside the main file)
   -m, --main <file>     The main document, when it is not found by itself
+  -e, --engine <name>   ${Object.keys(ENGINES).join(', ')} (default: ${DEFAULT_ENGINE}, and typst for .typ files)
+      --engines <names> With serve: what else than ${DEFAULT_ENGINE} and typst may be asked for, separated by commas
       --online          With check: also look entries up in Crossref and DataCite
   -p, --port <number>   With serve: the port to use
       --host <address>  With serve: accept other computers too; needs LATEXIC_API_KEY
       --log             Also print the full TeX log
-      --json            Print the result as JSON (compile, check, templates, tools)
+      --json            Print the result as JSON (compile, check, templates, tools, engines)
   -h, --help            Show this help
   -v, --version         Show the version
 
@@ -57,7 +60,7 @@ async function compileOnce(target, o) {
   const p = await load(target, o);
   const progress = process.stderr.isTTY && !o.json;
   const clear = () => { if (progress) process.stderr.write('\r\x1b[K'); };
-  const r = await getEngine().compile({ id: 'cli', files: p.files, main: p.main, onProgress: (m, percent) => { clear(); if (progress) process.stderr.write(`${percent === undefined ? '' : `${percent}% `}${m}`.slice(0, 78)); } });
+  const r = await getEngine().compile({ id: 'cli', files: p.files, main: p.main, engine: o.engine, onProgress: (m, percent) => { clear(); if (progress) process.stderr.write(`${percent === undefined ? '' : `${percent}% `}${m}`.slice(0, 78)); } });
   clear();
   if (r.cancelled) return 1;
   if (r.pdf) {
@@ -66,7 +69,7 @@ async function compileOnce(target, o) {
     await writeFile(`${p.output}.new`, r.pdf);
     await rename(`${p.output}.new`, p.output).catch(() => { throw new Usage(`${p.output} could not be replaced. Close the program that has it open.`); });
   }
-  if (o.json) console.log(JSON.stringify({ ok: r.ok, output: r.pdf ? p.output : null, main: p.main, seconds: r.seconds, problems: r.problems, ...(o.log ? { log: r.log } : {}) }, null, 2));
+  if (o.json) console.log(JSON.stringify({ ok: r.ok, output: r.pdf ? p.output : null, main: p.main, engine: r.engine, seconds: r.seconds, problems: r.problems, ...(o.log ? { log: r.log } : {}) }, null, 2));
   else {
     if (o.log) console.log(r.log);
     for (const x of r.problems) console.log(`${x.file ? `${x.file}:${x.line}: ` : ''}${x.severity === 'error' ? paint(31, 'error') : paint(33, 'warning')}: ${x.message}`);
@@ -93,7 +96,7 @@ async function watch(target, o) {
   console.log('Watching for changes. Press Ctrl+C to stop.');
   const seen = new Map();
   watchFolder(p.dir, { recursive: true }, async (_event, name) => {
-    if (!name || !/\.(tex|ltx|bib|sty|cls|bst|png|jpe?g|pdf|eps|csv|dat|txt|tikz)$/i.test(name) || name.split(/[\\/]/).some((s) => SKIP.test(s))) return;
+    if (!name || !/\.(tex|ltx|typ|bib|sty|cls|bst|png|jpe?g|pdf|eps|csv|dat|txt|tikz)$/i.test(name) || name.split(/[\\/]/).some((s) => SKIP.test(s))) return;
     const full = path.join(p.dir, name);
     if (full === p.output) return;
     // Windows also reports files that were only read.
@@ -170,6 +173,13 @@ async function tools(o) {
   return 0;
 }
 
+async function engines(o) {
+  const list = await getEngine().engines();
+  if (o.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
+  for (const e of list) console.log(`${e.id.padEnd(9)} ${e.available ? `${paint(32, 'ready')}  ${e.version}${e.distribution ? `, ${e.distribution}` : ''}` : `not here: ${e.reason}`}${e.isDefault ? ' (default)' : ''}`);
+  return 0;
+}
+
 async function install(kind, names) {
   if (!['python', 'node', 'tool'].includes(kind) || !names.length) throw new Usage(`Use one of:\n  latexic install python numpy matplotlib\n  latexic install node d3\n  latexic install tool ${Object.keys(TOOLS).join('|')}`);
   for (const group of kind === 'tool' ? names.map((n) => [n]) : [names]) {
@@ -182,12 +192,12 @@ async function install(kind, names) {
 async function serve(o) {
   const port = Number(o.port ?? 4681);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Usage('The port must be a number up to 65535.');
-  const server = await serveApi(createEngineForService(), { port, host: o.host, key: process.env.LATEXIC_API_KEY || null });
+  const server = await serveApi(createEngineForService(o), { port, host: o.host, key: process.env.LATEXIC_API_KEY || null });
   console.log(`The Latexic engine is listening at http://${o.host ?? '127.0.0.1'}:${server.address().port}/v1/${process.env.LATEXIC_API_KEY ? ' and needs the key' : ' for programs on this computer'}`);
   return new Promise(() => {});
 }
 // The service never runs programs from documents it is sent.
-const createEngineForService = () => { engine = createEngine({ dataDir }); engine.warmUp().catch((e) => console.error(e.message)); return engine; };
+const createEngineForService = (o) => { engine = createEngine({ dataDir, engines: [...new Set([DEFAULT_ENGINE, 'typst', ...(o.engines ?? '').split(',').map((s) => s.trim()).filter(Boolean)])] }); engine.warmUp().catch((e) => console.error(e.message)); return engine; };
 
 async function setup() {
   await getEngine().setup((m) => console.log(m));
@@ -199,7 +209,7 @@ async function setup() {
 const COMMANDS = {
   serve: (_a, o) => serve(o), setup,
   compile: (a, o) => compileOnce(a[0], o), watch: (a, o) => watch(a[0], o), new: (a) => create(a[0], a[1]), templates: (_a, o) => templates(o),
-  check: (a, o) => check(a[0], o), run: (a) => run(a[0]), tools: (_a, o) => tools(o), install: (a) => install(a[0], a.slice(1)),
+  check: (a, o) => check(a[0], o), run: (a) => run(a[0]), tools: (_a, o) => tools(o), engines: (_a, o) => engines(o), install: (a) => install(a[0], a.slice(1)),
 };
 
 async function start() {
@@ -207,7 +217,7 @@ async function start() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { output: { type: 'string', short: 'o' }, main: { type: 'string', short: 'm' }, log: { type: 'boolean' }, online: { type: 'boolean' }, port: { type: 'string', short: 'p' }, host: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
+      options: { output: { type: 'string', short: 'o' }, main: { type: 'string', short: 'm' }, engine: { type: 'string', short: 'e' }, engines: { type: 'string' }, log: { type: 'boolean' }, online: { type: 'boolean' }, port: { type: 'string', short: 'p' }, host: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } },
     });
   } catch (e) { throw new Usage(e.message); }
   const { values, positionals: [name, ...args] } = parsed;
@@ -224,4 +234,7 @@ async function finish(code) {
   process.stdout.write('', () => process.exit(code));
 }
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => finish(130));
-start().then(finish, (e) => { console.error(e instanceof Usage || !process.env.DEBUG ? e.message : e.stack); return finish(e instanceof Usage ? 2 : 1); });
+start().then(finish, (error) => {
+  const e = error instanceof EngineError ? new Usage(error.message) : error;
+  console.error(e instanceof Usage || !process.env.DEBUG ? e.message : e.stack); return finish(e instanceof Usage ? 2 : 1);
+});

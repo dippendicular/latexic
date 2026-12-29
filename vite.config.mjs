@@ -12,8 +12,8 @@ const offline = () => {
     async closeBundle() {
       const names = (await readdir(dist, { recursive: true, withFileTypes: true })).filter((e) => e.isFile())
         .map((e) => `/${path.relative(dist, path.join(e.parentPath, e.name)).replaceAll('\\', '/')}`)
-        // Browsers that can install the app all use the .woff2 copy of a font. PDF data is fetched when a PDF needs it.
-        .filter((n) => !/^\/(sw\.js|latexic_|vendor\/pdfjs\/)|\.(woff|ttf)$/.test(n)).sort();
+        // Browsers that can install the app all use the .woff2 copy of a font. PDF data is fetched when a PDF needs it, Typst when it is chosen.
+        .filter((n) => !/^\/(sw\.js|latexic_|vendor\/(?:pdfjs\/|typst\/(?!files\.json)))|\.(woff|ttf)$/.test(n)).sort();
       const hash = createHash('sha256');
       const worker = await readFile(path.join(dist, 'sw.js'), 'utf8');
       hash.update(worker);

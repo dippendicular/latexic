@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
     if (hit) return hit;
     const res = await fetch(e.request);
     // Rarely used data, such as PDF fonts for some scripts, is kept once it has been needed.
-    if (res.ok && url.pathname.startsWith('/vendor/')) await cache.put(url.pathname, res.clone());
+    if (res.ok && /^\/vendor\/(?!typst\/)/.test(url.pathname)) await cache.put(url.pathname, res.clone());
     return res;
   })());
 });

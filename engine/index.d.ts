@@ -24,6 +24,10 @@ export interface CompileOptions {
   onStep?: (step: CompileStep) => void;
   /** Called with an early PDF when references still need another pass. */
   onPreview?: (pdf: Buffer) => void;
+  /** Which compiler. Default 'tectonic', and 'typst' for a .typ file. One that is not installed throws an EngineError; another is never used in its place. */
+  engine?: EngineId;
+  /** Where the work may be done. Default 'local'. Every engine that comes with this package is local. */
+  policy?: 'local' | 'prefer-local' | 'remote';
   signal?: AbortSignal;
   /** Can shorten the engine's own time limit for this compile, in milliseconds. */
   timeLimit?: number;
@@ -50,13 +54,32 @@ export interface CompileResult {
   seconds: number;
   passes: number;
   main: string;
+  engine: EngineId;
   /** Set when a newer compile with the same id, or `cancel`, stopped this one. The other fields are then missing. */
   cancelled?: true;
   /** The source line behind a place on a page (from 1), in points from the top left. */
   sourceAt(page: number, x: number, y: number): { file: string; line: number } | null;
 }
 
+export type EngineId = 'tectonic' | 'pdflatex' | 'xelatex' | 'lualatex' | 'typst';
+export interface EngineInfo {
+  id: EngineId; name: string; language: 'latex' | 'typst'; about: string;
+  /** Documents for it can hold programs that it runs. */
+  runsCode: boolean;
+  isDefault: boolean; available: boolean;
+  runtime?: 'native' | 'wasm' | 'remote'; execution?: 'local' | 'remote';
+  version?: string; distribution?: string;
+  /** Why it cannot be used. */
+  reason?: string;
+}
+export const ENGINES: Record<EngineId, { name: string; language: string; about: string; runsCode?: boolean }>;
+export const DEFAULT_ENGINE: EngineId;
+/** `code`: UNKNOWN_ENGINE, NOT_AVAILABLE, NOT_OFFERED, WRONG_LANGUAGE, NOT_AUTHORIZED or UNKNOWN_POLICY. */
+export class EngineError extends Error { code: string }
+
 export interface EngineOptions {
+  /** The engines that may be chosen. Default: all that are found. */
+  engines?: EngineId[] | null;
   /** Where caches are kept. Default: a folder for this user. */
   dataDir?: string;
   /** Where the TeX programs are. They are downloaded there on first use when missing. */
@@ -72,6 +95,8 @@ export interface EngineOptions {
 export interface Engine {
   /** Mistakes in the document are in `problems`. Mistakes in the options throw an InputError. */
   compile(options: CompileOptions): Promise<CompileResult>;
+  /** The engines and whether each can be used here. */
+  engines(options?: { refresh?: boolean }): Promise<EngineInfo[]>;
   /** Downloads the TeX programs if they are missing. Compiling does this by itself. */
   setup(onProgress?: (message: string) => void): Promise<void>;
   /** Prepares the engine ahead of the first compile. */

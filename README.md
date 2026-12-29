@@ -4,7 +4,7 @@ A LaTeX editor and PDF compiler for Windows, which also runs in the browser as a
 
 - **Open a project zip** (Overleaf, arXiv or your own). The main document is found automatically and the PDF appears beside it.
 - **Code**: a LaTeX editor with completion, insert buttons, and errors that jump to the right line.
-- **Visual**: write normally, with headings, lists, tables, images and equations, and the LaTeX is generated as you go. Code it does not recognise, and anything you did not touch, is written back unchanged. Click an included file to open it, and the arrow at the top to come back.
+- **Visual**: write normally, with headings, lists, tables, images and equations, and the LaTeX is generated as you go. Code it does not recognise, and anything you did not touch, is written back unchanged. An edit changes only the words you edited, so line breaks and commands stay as they are and a comparison in Git stays small. Click an included file to open it, and the arrow at the top to come back.
 - **Compiles as you type**, showing how far it is in percent. Turn "Auto compile" off to compile only when you ask.
 - **New** adds a section, subsection, figure, table, equation, citation, reference and more, at the cursor or at the end of any section.
 - **Warnings explained**: messages of the same kind are grouped with a fix to click. "Fix all" applies those that need no decision, and can be undone.
@@ -14,12 +14,14 @@ A LaTeX editor and PDF compiler for Windows, which also runs in the browser as a
 - **Work timer** for each project, which stops when you rest.
 - **Extensions**: Pomodoro with breaks and water reminders, a LaTeX checker, word count, Claude, Codex, OpenAI, Llama (on your own computer, with Ollama) and Lucidchart come with it. See [Extensions](#extensions) to make one.
 - **Templates**: papers (IEEE, ACM, Elsevier, Springer), resume and CV, letters, thesis, reports, slides and more.
+- **Typst**: `.typ` documents compile too. Typst is downloaded the first time one is used. The web version can compile them in
+  the browser, without a server.
 - **Programs**: Python, JavaScript, C, C++, Java, R and Go files in a project can be run. Plots and other files they make are added to the project. "Tools and packages" installs languages (through winget) and pip or npm packages.
 - **Light and dark** themes, or the same as the system. Five colour sets, or your own: type colour codes, drag colours onto the parts, or drop a picture to take its colours.
 - **Settings** (Ctrl+,) for colours, fonts, spacing, both editors (with Vim or Emacs keys), compiling, the PDF preview, new documents, versions and more. They can be saved to a file and loaded on another computer.
 - **Command line**: compile, watch, start from a template, check citations and run programs without opening the app.
 - **Images** are shown before they are added, with size, caption and width. WebP, GIF, SVG and others are converted to PNG. Rest the pointer on an image name or citation in the code to see it.
-- **Citations**: right-click one to check it against your `.bib` file and, if you choose, against the published record in Crossref, DataCite or OpenAlex. One button opens the same paper in Google Scholar. "Check citations" does all of them.
+- **Citations**: right-click one to check it against your `.bib` file and, if you choose, against the published record in Crossref, DataCite or OpenAlex. Every author is compared, not only the first. One button opens the same paper in Google Scholar. "Check citations" does all of them.
 - **History**: work is saved as you type. A version is made by itself a few seconds after you stop changing things, and whenever you press Ctrl+S. Any version can be compared, named and restored, whole or one file at a time.
 - **Projects are ordinary folders** in the desktop app. New ones are made in `Documents/Latexic`, which you can change in Settings, and "Open folder" works on a folder anywhere. The version history is in the `.latexic` folder of each project, so copying or backing up the folder includes it. Changes made by other programs show up when you return to the window.
 - **Chrome and Edge** work the same way: they ask once for a folder, remember it, and read and write the real files. After a restart the browser may ask you to allow the folder again. Other browsers cannot save to folders, so projects stay in the browser's storage there.
@@ -80,7 +82,7 @@ Each one runs in a sandboxed frame. It never reaches the app or the disk, reache
 - Programs run with your full rights and are not sandboxed. The app asks once per project before running anything. `latexic run` does not ask.
 
 - The engine is [Tectonic](https://tectonic-typesetting.github.io) (XeTeX based). Common packages are included. Others are downloaded the first time a document uses them, so that compile needs internet.
-- Documents that need `minted`, or anything else that runs shell commands, or that only work with pdfTeX or LuaTeX, will not compile.
+- Documents that need `minted`, or anything else that runs shell commands, will not compile. Those that only work with pdfTeX or LuaTeX need TeX Live or MiKTeX on the computer: choose it under Compile, "Compile with".
 - The web app saves and edits offline, but compiling always needs the server from `npm run web`.
 - On Windows the engine runs at low integrity, so a document from someone else cannot write files outside its work folder. It can still read files your account can read. The other platforms do not have this protection.
 - `npm run web` only accepts connections from this computer. It has no accounts or limits, so do not put it on the public internet as it is (`LATEXIC_HOST` changes the address).
@@ -97,3 +99,9 @@ Each one runs in a sandboxed frame. It never reaches the app or the disk, reache
 | `src/` | User interface |
 | `scripts/` | Downloading the engine, packaging and icons |
 | `test/` | Tests, run with `npm test` |
+
+## Licence
+
+LaTeXic is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). **What you write with it is yours**: using LaTeXic does not put your documents under the AGPL.
+
+Templates are under [CC0-1.0](templates/README.md), the extension SDK under Apache-2.0 and the documentation under CC-BY-4.0. The name and logo are [reserved](TRADEMARK.md). [docs/LICENSING.md](docs/LICENSING.md) explains all of it, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the work of others.

@@ -90,7 +90,68 @@ test('editing one block leaves every other byte alone', () => {
   const n = nodes(d);
   n[2].content = [{ type: 'text', text: 'Start & go' }];
   const { source } = serializeDocument(n, d);
-  assert.equal(source, PAPER.replace('\\section{Intro} \\label{sec:intro}', '\\section{Start \\& go}\n\\label{sec:intro}'));
+  assert.equal(source, PAPER.replace('\\section{Intro} \\label{sec:intro}', '\\section{Start \\& go} \\label{sec:intro}'));
+});
+
+/** The source after `edit` changed one text somewhere in the page. */
+const edited = (source, edit) => {
+  const d = load(source);
+  const n = nodes(d);
+  const visit = (list) => list.forEach((x) => { if (x.text) x.text = edit(x.text); if (x.content) visit(x.content); });
+  visit(n);
+  return serializeDocument(n, d).source;
+};
+test('changing a word keeps the line breaks and commands around it', () => {
+  const s = '\\section{One}\nWe study \\emph{small} things\nthat are  written over\nseveral lines, \\textit{not} one \\ldots\\ and\n  more \\"{o}ther text.\n\n\nNext.\n';
+  assert.equal(edited(s, (t) => t.replace('written', 'typed')), s.replace('written', 'typed'));
+  assert.equal(edited(s, (t) => t.replace('small', 'tiny')), s.replace('small', 'tiny'));
+  assert.equal(edited(s, (t) => t.replace('several lines', 'many long lines')), s.replace('several lines', 'many long lines'));
+  assert.equal(edited(s, (t) => t.replace('Next.', 'Last.')), s.replace('Next.', 'Last.'));
+});
+test('changing one thing in a list, a table or a box keeps the rest of it', () => {
+  for (const [from, to] of [['Two', 'Three'], ['Deep', 'Deeper'], ['things', 'stuff'], ['2', '7']]) {
+    const s = PAPER.replace('A & B', 'A   &   B').replace('\\item One', '\\item One\n    on two lines');
+    const got = edited(s, (t) => (t.includes(from) ? t.replace(from, to) : t));
+    const at = [...s].findIndex((c, i) => c !== got[i]);
+    assert.ok(at > 0);
+    assert.equal(got.split('\n').filter((l, i) => l !== s.split('\n')[i]).length, 1, `${from}: only one line differs`);
+  }
+});
+test('splitting and joining paragraphs keeps both halves as written', () => {
+  const s = 'One \\emph{a} is\nhere. Two is\n\\emph{b} there.\n\nThree\nlines.\n';
+  const d = load(s);
+  const n = nodes(d);
+  const p = n[0].content;
+  const at = p.findIndex((x) => x.text?.includes('Two'));
+  const [left, right] = p[at].text.split(' Two');
+  const split = [{ ...n[0], content: [...p.slice(0, at), { ...p[at], text: left }] }, { ...n[0], content: [{ ...p[at], text: `Two${right}` }, ...p.slice(at + 1)] }, n[1]];
+  assert.equal(serializeDocument(split, d).source, s.replace(' Two', '\n\nTwo'));
+  const joined = [{ ...n[0], content: [...p, { type: 'text', text: ' ' }, ...n[1].content] }];
+  assert.equal(serializeDocument(joined, d).source, s.replace('there.\n\nThree', 'there. Three'));
+});
+test('any change is written so that it reads back as the page', () => {
+  let seed = 7;
+  const random = (k) => { seed = (seed * 48271) % 2147483647; return seed % k; };
+  const read = (s) => JSON.stringify(load(s).blocks.map((b) => b.node), (k, v) => (k === 'tight' ? undefined : typeof v === 'string' ? v.replace(/\s+/g, ' ') : v)).replaceAll(',"attrs":{}', '');
+  for (let round = 0; round < 400; round++) {
+    const d = load(PAPER);
+    const n = nodes(d);
+    const texts = [];
+    const visit = (list) => list.forEach((x, i) => { if (x.text && x.text.trim()) texts.push([list, i]); if (x.content) visit(x.content); });
+    visit(n);
+    for (let e = 0; e <= random(3); e++) {
+      const [list, i] = texts[random(texts.length)];
+      const t = list[i].text;
+      const a = random(t.length);
+      const word = ['x', ' new word ', '%', '[', '{}', '\\'][random(6)];
+      const next = [t.slice(0, a) + word + t.slice(a), t.slice(0, a) + t.slice(a + 1 + random(9)), word][random(3)];
+      if (next.trim()) list[i].text = next;
+    }
+    if (!random(4)) n.splice(random(n.length), 1);
+    // Against a file that is written from the page alone.
+    const plain = serializeDocument(n, { ...d, blocks: [] }).source;
+    assert.equal(read(serializeDocument(n, d).source), read(plain), `round ${round}`);
+  }
 });
 
 test('an edited paragraph stays attached to the equation after it', () => {

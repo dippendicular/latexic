@@ -34,6 +34,16 @@ test('engine', { concurrency: 4 }, async (t) => {
       assert.deepEqual(r.problems[0], { severity: 'error', file: 'chap.tex', line: 3, message: 'Undefined control sequence \\badcmd' });
       assert.ok(r.problems.some((p) => p.severity === 'warning' && /nope/.test(p.message)));
     }),
+    t.test('a picture counts for the kept result only when the document reads it', async () => {
+      const png = (n) => Buffer.from(['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='][n], 'base64');
+      const go = (a, b) => compile({ id: 'pictures', keep: true, main: 'main.tex', files: { 'main.tex': Buffer.from(article(`\\includegraphics{a.png} ${process.pid}`, '\\usepackage{graphicx}')), 'a.png': png(a), 'b.png': png(b) } });
+      const first = await go(0, 0);
+      assert.ok(first.ok, JSON.stringify(first.problems));
+      const spare = await go(0, 1);
+      assert.ok(spare.seconds < 1, `compiled again for a picture that is not used: ${spare.seconds}`);
+      const used = await go(1, 1);
+      assert.ok(!used.pdf.equals(first.pdf), 'the changed picture was not noticed');
+    }),
     t.test('reports missing citations', async () => {
       const r = await run({ 'main.tex': article('\\cite{zzz}\\bibliographystyle{plain}\\bibliography{refs}'), 'refs.bib': '@book{k,author={A B},title={T},year=2000,publisher={P}}' });
       assert.match(r.problems.map((p) => p.message).join(), /Bibliography: .*zzz/);

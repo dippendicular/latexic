@@ -1,10 +1,13 @@
 // The keyboard shortcuts: which keys start what, as LaTeXic comes and as the user changed it.
 const isMac = /Mac/.test(globalThis.navigator?.platform ?? '');
 
+// A browser keeps these keys for its own tabs.
+const own = (keys) => (/^http/.test(globalThis.location?.protocol ?? '') ? '' : keys);
+
 /** id -> [keys, what it does]. "Ctrl" is the Command key on a Mac. */
 export const SHORTCUTS = {
   compile: ['Ctrl+Enter', 'Compile, or run the open program'], save: ['Ctrl+S', 'Save a version'], palette: ['Ctrl+K', 'Search files, headings and commands'],
-  settings: ['Ctrl+,', 'Settings'], dashboard: ['Alt+Home', 'Dashboard'], newFile: ['Alt+N', 'New file'], files: ['Ctrl+Shift+E', 'Side bar'], search: ['Ctrl+Shift+F', 'Find in all files'],
+  settings: ['Ctrl+,', 'Settings'], dashboard: ['Alt+Home', 'Dashboard'], newFile: ['Alt+N', 'New file'], newTab: [own('Ctrl+T'), 'New tab'], closeTab: [own('Ctrl+W'), 'Close the tab'], nextTab: [own('Ctrl+Tab'), 'Next tab'], previousTab: [own('Ctrl+Shift+Tab'), 'Tab before'], files: ['Ctrl+Shift+E', 'Side bar'], search: ['Ctrl+Shift+F', 'Find in all files'],
   problems: ['Ctrl+Shift+M', 'Problems'], panel: ['Ctrl+J', 'Bottom panel'], terminal: ['Ctrl+`', 'Terminal'], back: ['Alt+ArrowLeft', 'Back to the file before'], forward: ['Alt+ArrowRight', 'Forward again'],
   nextProblem: ['F8', 'Next problem'], previousProblem: ['Shift+F8', 'Problem before'], fullScreen: ['F11', 'Full screen'],
   mode: ['', 'Change between Code and Visual'], focus: ['Ctrl+Shift+D', 'Focus mode: only your text'], pageColours: ['', 'Colours of the visual editor'],

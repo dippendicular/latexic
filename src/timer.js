@@ -9,16 +9,19 @@ export const span = (s) => { const m = Math.floor(s / 60); return m < 60 ? `${m}
 /** Everything that was counted: { id: { name, total, days: { date: seconds }, wrote: { date: words }, words, pages } } */
 export const allTimes = read;
 /** Notes how long a document is now. What was added since the last time counts as written today. */
-export function noteWork(id, { name, words, pages, sections, section, state }) {
+export function noteWork(id, { name, words, pages, about }) {
   const all = read();
   const mine = (all[id] ??= { total: 0, days: {} });
   // The first time, everything that is there was written before.
   const more = mine.words === undefined ? 0 : words - mine.words;
   if (more > 0) (mine.wrote ??= {})[today()] = (mine.wrote[today()] ?? 0) + more;
-  Object.assign(mine, { name, words }, pages ? { pages } : null, sections ? { sections } : null, section ? { section } : null, state ? { state } : null);
+  Object.assign(mine, { name, words }, pages ? { pages } : null, about ? { about } : null);
+  for (const old of ['state', 'sections', 'section']) delete mine[old];
   localStorage.setItem(KEY, JSON.stringify(all));
 }
 
+/** What the person wrote about a project: { text, topics }. */
+export function setAbout(id, own) { const all = read(); (all[id] ??= { total: 0, days: {} }).own = own; localStorage.setItem(KEY, JSON.stringify(all)); }
 /** Sets how many words a document should get, or 0 for none. */
 export function setGoal(id, goal) { const all = read(); (all[id] ??= { total: 0, days: {} }).goal = goal; localStorage.setItem(KEY, JSON.stringify(all)); }
 

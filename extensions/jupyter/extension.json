@@ -1,0 +1,14 @@
+{
+  "id": "jupyter",
+  "name": "Jupyter Notebook",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Takes figures, tables and code from the notebooks of your project into the paper.",
+  "category": "data",
+  "keywords": ["ipynb", "python", "figure", "table", "pandas"],
+  "permissions": ["read", "write"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit"]
+}

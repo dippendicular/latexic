@@ -1,0 +1,14 @@
+{
+  "id": "grammarly",
+  "name": "Grammarly integration",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Take a passage to Grammarly and bring it back without losing citations, formulas and commands.",
+  "category": "writing",
+  "keywords": ["grammar", "proofreading", "english"],
+  "permissions": ["read", "write", "link"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "plain"]
+}

@@ -41,6 +41,8 @@ export const saveProject = (p) => tx(['projects', 'info'], 'readwrite', (t) => {
 const contentsOf = (id) => IDBKeyRange.bound([id, ''], [id, '\uffff']);
 export const savePdf = (id, bytes, thumb) => tx(['pdfs', 'thumbs'], 'readwrite', (t) => { t.objectStore('pdfs').put({ id, bytes }); t.objectStore('thumbs').put({ id, thumb }); });
 export const loadPdf = async (id) => (await tx(['pdfs'], 'readonly', (t) => t.objectStore('pdfs').get(id)))?.bytes ?? null;
+/** A picture under a name of its own, such as a logo; null takes it away. */
+export const saveThumb = (id, thumb) => tx(['thumbs'], 'readwrite', (t) => { if (thumb) t.objectStore('thumbs').put({ id, thumb }); else t.objectStore('thumbs').delete(id); });
 export const listThumbs = async () => new Map((await tx(['thumbs'], 'readonly', (t) => t.objectStore('thumbs').getAll())).map((x) => [x.id, x.thumb]));
 /** Forgets the project itself, but not its versions and previews. */
 export const dropProject = (id) => tx(['projects', 'info'], 'readwrite', (t) => { t.objectStore('projects').delete(id); t.objectStore('info').delete(id); });
@@ -54,6 +56,7 @@ function removeVersions(t, id) {
 export const deleteProject = (id) => tx(['projects', 'info', 'versions', 'contents', 'pdfs', 'thumbs'], 'readwrite', (t) => {
   t.objectStore('projects').delete(id);
   for (const s of ['info', 'pdfs', 'thumbs']) t.objectStore(s).delete(id);
+  t.objectStore('thumbs').delete(`logo:${id}`);
   removeVersions(t, id);
 });
 

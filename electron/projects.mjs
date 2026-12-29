@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { mergeMeta } from 'latexic-engine/projectmeta.js';
 import { InputError, detectMain, isHuge, isMade, readFolder, readZip, safePath, writeZip } from 'latexic-engine';
 
 const META = '.latexic';
@@ -44,7 +45,7 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
   }
   const remember = () => put(stateFile, JSON.stringify(state, null, 2));
   const readMeta = async (dir) => { try { const m = JSON.parse(await readFile(path.join(dir, META, 'project.json'), 'utf8')); return typeof m.id === 'string' ? m : null; } catch { return null; } };
-  const writeMeta = async (dir, m) => { await mkdir(path.join(dir, META), { recursive: true }); await put(path.join(dir, META, 'project.json'), JSON.stringify({ id: m.id, name: m.name, main: m.main, updated: m.updated, count: m.count }, null, 2)); };
+  const writeMeta = async (dir, m) => { await mkdir(path.join(dir, META), { recursive: true }); await put(path.join(dir, META, 'project.json'), JSON.stringify(mergeMeta(await readMeta(dir), m), null, 2)); };
 
   async function list() {
     const { home, known } = await ready();
@@ -88,7 +89,7 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
     const [meta, files] = await Promise.all([readMeta(dir), readFolder(dir)]);
     seen.set(id, new Map(await Promise.all(Object.entries(files).map(async ([n, data]) => [n, await stamp(path.join(dir, n), data)]))));
     const main = files[meta.main] ? meta.main : detectMain(files);
-    return { files, info: { id, name: meta.name, main, updated: meta.updated } };
+    return { files, info: { id, name: meta.name, main, updated: meta.updated, engine: meta.engine } };
   }
 
   async function create(name) {

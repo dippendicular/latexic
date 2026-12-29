@@ -3,6 +3,11 @@
   "name": "Word count",
   "version": "1.0.0",
   "description": "Counts the words of the document, and what you wrote today towards a goal.",
+  "category": "writing",
+  "keywords": [
+    "count",
+    "goal"
+  ],
   "permissions": [
     "read"
   ],

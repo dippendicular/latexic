@@ -1,0 +1,14 @@
+{
+  "id": "notation",
+  "name": "Mathematical notation assistant",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Lists every symbol of your formulas, finds letters with two meanings and makes a table of notation.",
+  "category": "writing",
+  "keywords": ["symbols", "nomenclature", "formulas", "math"],
+  "permissions": ["read", "write"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit"]
+}

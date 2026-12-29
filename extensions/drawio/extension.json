@@ -1,0 +1,16 @@
+{
+  "id": "drawio",
+  "name": "Draw.io",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Keeps the draw.io diagrams of your project together and adds them as figures.",
+  "category": "figures",
+  "keywords": ["diagrams.net", "diagram", "flowchart", "figure"],
+  "permissions": ["read", "write", "network", "link"],
+  "hosts": [],
+  "frames": ["embed.diagrams.net"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit"]
+}

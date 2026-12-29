@@ -1,5 +1,8 @@
 *
 !package.json
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!templates
 !package-lock.json
 !index.html
 !vite.config.mjs

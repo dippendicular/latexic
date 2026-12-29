@@ -1,0 +1,15 @@
+{
+  "id": "datasets",
+  "name": "Research dataset explorer",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Find open research datasets on Zenodo and DataCite and cite them properly.",
+  "category": "data",
+  "keywords": ["zenodo", "datacite", "open data", "data availability"],
+  "permissions": ["read", "write", "network", "link"],
+  "hosts": ["zenodo.org", "api.datacite.org"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "bib", "papers"]
+}

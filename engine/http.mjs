@@ -3,7 +3,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import { Readable } from 'node:stream';
-import { CATEGORIES, InputError, TEMPLATES, checkCitations, outline, prepareProject, readZip, writeZip } from './index.mjs';
+import { CATEGORIES, EngineError, InputError, TEMPLATES, checkCitations, outline, prepareProject, readZip, writeZip } from './index.mjs';
 import { stripWrapper } from './archive.mjs';
 import { decode, encode } from './project.js';
 
@@ -73,17 +73,18 @@ export function createApi(engine, { key = null, maxBytes = 50e6, parallel = Math
       if (url.searchParams.get('format') === 'zip') return new Response(writeZip(Object.fromEntries(Object.entries(t.files).map(([n, s]) => [n, encode(s)]))), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${t.id}.zip"` } });
       return json(200, t);
     }
+    if (route === 'GET /v1/engines') return json(200, { engines: (await engine.engines()).map(({ id, name, language, available, version, distribution, isDefault }) => ({ id, name, language, available, version: version ?? null, distribution: distribution ?? null, default: isDefault })) });
     if (route === 'POST /v1/compile') {
       const { files, main } = await readProject(request, url, maxBytes);
       const project = url.searchParams.get('project');
-      const r = await inTurn(() => engine.compile({ files, main, id: project ? `api-${project}` : undefined, signal: request.signal }));
+      const r = await inTurn(() => engine.compile({ files, main, id: project ? `api-${project}` : undefined, engine: url.searchParams.get('engine') ?? undefined, signal: request.signal }));
       if (r.cancelled) throw new HttpError(409, 'A newer compile of the same project replaced this one.');
       if (/application\/pdf/.test(request.headers.get('accept') ?? '')) {
         // A PDF made in spite of errors is only given to those who ask for it.
         if (r.pdf && (r.ok || url.searchParams.has('allowErrors'))) return new Response(r.pdf, { headers: { 'content-type': 'application/pdf', 'x-latexic-errors': String(r.problems.filter((p) => p.severity === 'error').length) } });
         return json(422, { ok: false, main, problems: r.problems });
       }
-      return json(200, { ok: r.ok, main, seconds: r.seconds, passes: r.passes, problems: r.problems, pdf: r.pdf?.toString('base64') ?? null, ...(url.searchParams.has('log') ? { log: r.log } : {}), ...(url.searchParams.has('synctex') ? { synctex: r.sync?.toString('base64') ?? null } : {}) });
+      return json(200, { ok: r.ok, main, engine: r.engine, seconds: r.seconds, passes: r.passes, problems: r.problems, pdf: r.pdf?.toString('base64') ?? null, ...(url.searchParams.has('log') ? { log: r.log } : {}), ...(url.searchParams.has('synctex') ? { synctex: r.sync?.toString('base64') ?? null } : {}) });
     }
     if (route === 'POST /v1/citations') {
       const { files } = await readProject(request, url, maxBytes);
@@ -99,6 +100,7 @@ export function createApi(engine, { key = null, maxBytes = 50e6, parallel = Math
   return async (request) => {
     try { return await answer(request, new URL(request.url)); } catch (e) {
       if (e instanceof HttpError) return json(e.status, { error: e.message });
+      if (e instanceof EngineError) return json(e.code === 'NOT_AVAILABLE' ? 501 : 400, { error: e.message, code: e.code });
       if (e instanceof InputError) return json(400, { error: e.message });
       if (request.signal.aborted) return json(499, { error: 'The request was cancelled.' });
       const id = randomUUID();

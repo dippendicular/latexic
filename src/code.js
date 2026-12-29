@@ -20,12 +20,13 @@ import { css } from '@codemirror/legacy-modes/mode/css';
 import { html, xml } from '@codemirror/legacy-modes/mode/xml';
 import { standardSQL } from '@codemirror/legacy-modes/mode/sql';
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
+import { typst } from './typst.js';
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, snippetCompletion, snippet } from '@codemirror/autocomplete';
 import { searchKeymap, highlightSelectionMatches, search, openSearchPanel, gotoLine } from '@codemirror/search';
 import { setDiagnostics, lintGutter } from '@codemirror/lint';
 import { tags as t } from '@lezer/highlight';
 
-const MODES = { ts: typescript, tsx: typescript, jsx: javascript, rs: rust, rb: ruby, jl: julia, sh: shell, bash: shell, ps1: powerShell, yml: yaml, yaml, toml, css, html, xml, svg: xml, vue: html, sql: standardSQL, dockerfile: dockerFile, cs: csharp, kt: kotlin, php: c, py: python, js: javascript, mjs: javascript, cjs: javascript, json, c, h: c, cpp, cc: cpp, java, r, go, tex: stex, sty: stex, cls: stex, ltx: stex, bib: stex, tikz: stex };
+const MODES = { typ: typst, ts: typescript, tsx: typescript, jsx: javascript, rs: rust, rb: ruby, jl: julia, sh: shell, bash: shell, ps1: powerShell, yml: yaml, yaml, toml, css, html, xml, svg: xml, vue: html, sql: standardSQL, dockerfile: dockerFile, cs: csharp, kt: kotlin, php: c, py: python, js: javascript, mjs: javascript, cjs: javascript, json, c, h: c, cpp, cc: cpp, java, r, go, tex: stex, sty: stex, cls: stex, ltx: stex, bib: stex, tikz: stex };
 const colours = HighlightStyle.define([
   { tag: [t.tagName, t.keyword], color: 'var(--syn-command)' },
   { tag: [t.atom, t.number, t.special(t.variableName)], color: 'var(--syn-value)' },
@@ -278,6 +279,8 @@ export function createCodeEditor(parent, { onChange, getRefs, readOnly = false, 
         return { from: l.from + /^\s*/.exec(l.text)[0].length, to: l.to, severity: p.severity, message: p.message };
       }).sort((a, b) => a.from - b.from)));
     },
-    forget(name) { if (name === undefined) { states = new Map(); path = null; } else { states.delete(name); if (path === name) path = null; } },
+    /** The state of every file that was open, to be given back to `forget` later. */
+    states() { if (path !== null) states.set(path, view.state); return states; },
+    forget(name, before) { if (name === undefined) { const effects = chosen.reconfigure(configured()); states = new Map([...before ?? []].map(([n, s]) => [n, s.update({ effects }).state])); path = null; } else { states.delete(name); if (path === name) path = null; } },
   };
 }

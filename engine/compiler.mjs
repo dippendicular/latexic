@@ -1,4 +1,4 @@
-// Runs Tectonic on a set of project files.
+// Runs Tectonic on a set of project files. This is the CompilerProvider for the engine that comes with LaTeXic (compilers.mjs).
 //
 // TeX documents can name any output path, including "../../somewhere", and Tectonic honours it even
 // with --untrusted. On Windows the engine therefore runs at low integrity: the OS refuses its writes
@@ -9,9 +9,11 @@ import { promisify } from 'node:util';
 import { access, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { safePath } from './archive.mjs';
+import { cleanEnv, fontsStamp, killTree as kill } from './environment.mjs';
 import { createImages } from './images.mjs';
+import { VERSION as TECTONIC_VERSION } from './fetch.mjs';
 import { parseProblems } from './problems.mjs';
-import { createMeter } from './progress.mjs';
+import { createMeter, retell } from './progress.mjs';
 import { createResults } from './results.mjs';
 
 const run = promisify(execFile);
@@ -51,12 +53,12 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
   let results = null; // set up with the engine, whose version is part of it
   const running = new Map();
   let ready;
+  let version = ''; // of Tectonic and Biber together
   let biberReady = Promise.resolve();
 
   function engineEnv() {
     const env = {
-      // A document can read its own environment, so settings such as an API key stay out of it.
-      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^LATEXIC_/i.test(k))), TECTONIC_CACHE_DIR: dirs.cache, TEMP: dirs.tmp, TMP: dirs.tmp, TMPDIR: dirs.tmp,
+      ...cleanEnv(), TECTONIC_CACHE_DIR: dirs.cache, TEMP: dirs.tmp, TMP: dirs.tmp, TMPDIR: dirs.tmp,
       PATH: `${dirs.bin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`,
     };
     if (WIN) { env.FONTCONFIG_FILE = fonts; delete env.Path; }
@@ -77,11 +79,13 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
     // Label the folders before filling them, so everything created inside inherits the label.
     for (const d of ['cache', 'tmp', 'out']) await allowEngineWrites(dirs[d]);
-    results = createResults(path.join(dataDir, 'engine', 'results'), `1-${(await stat(source)).size}`);
+    results = createResults(path.join(dataDir, 'engine', 'results'), '2');
+    version = `${(await stat(source)).size}`;
     await copyIfChanged(source, exe);
     await allowEngineWrites(exe, false);
     const biber = path.join(vendorDir, 'biber', `biber${EXE}`);
     if (await exists(biber)) {
+      version += `-${(await stat(biber)).size}`;
       const target = path.join(dirs.bin, `biber${EXE}`);
       await copyIfChanged(biber, target);
       await allowEngineWrites(target, false);
@@ -113,11 +117,6 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
       const userFonts = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'Windows', 'Fonts');
       await writeFile(fonts, `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n<dir>${esc(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'Fonts'))}</dir>\n<dir>${esc(userFonts)}</dir>\n<cachedir>${esc(path.join(dirs.tmp, 'fontconfig'))}</cachedir>\n</fontconfig>\n`);
     }
-  }
-
-  function kill(child) {
-    if (WIN && child.pid) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
-    else child.kill('SIGKILL');
   }
 
   // Each project keeps its source folder and the reference data (.aux, .bbl and so on) of its last clean
@@ -177,7 +176,7 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     const out = await mkdtemp(path.join(dirs.out, 'run-'));
     try {
       const source = path.join(s.dir, main);
-      const child = spawn(exe, ['-X', 'compile', source, '--outdir', out, '--untrusted', '--print', '--synctex', '--keep-logs', '--keep-intermediates', '--reruns', '0', ...(draft ? ['--outfmt', 'xdv'] : []), '-Z', 'continue-on-errors'],
+      const child = spawn(exe, ['-X', 'compile', source, '--outdir', out, '--untrusted', '--print', '--synctex', '--keep-logs', '--keep-intermediates', '--reruns', '0', '--makefile-rules', path.join(out, 'read.mk'), ...(draft ? ['--outfmt', 'xdv'] : []), '-Z', 'continue-on-errors'],
         { cwd: path.dirname(source), env: engineEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       job.child = child;
       if (job.cancelled) kill(child);
@@ -193,7 +192,8 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
 
       const base = path.basename(main).replace(/\.[^.]+$/, '');
       const read = (ext) => readFile(path.join(out, `${base}.${ext}`)).catch(() => null);
-      const [pdf, log, blg, sync] = await Promise.all([read('pdf'), read('log'), read('blg'), read('synctex.gz')]);
+      const [pdf, log, blg, sync, used] = await Promise.all([read('pdf'), read('log'), read('blg'), read('synctex.gz'), readFile(path.join(out, 'read.mk'), 'utf8').catch(() => null)]);
+      job.used = used === null || job.used === null ? null : job.used + used; // null when one pass did not tell
       const refs = new Map();
       const folder = path.posix.dirname(main) === '.' ? '' : `${path.posix.dirname(main)}/`;
       for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
@@ -230,7 +230,7 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     // A newer compile of the same project replaces the one in progress.
     running.get(id)?.cancel();
     const limit = Math.min(timeLimit, shorter > 0 ? shorter : Infinity);
-    const job = { limit, cancelled: false, child: null, cancel() { this.cancelled = true; if (this.child) kill(this.child); } };
+    const job = { limit, cancelled: false, used: '', child: null, cancel() { this.cancelled = true; if (this.child) kill(this.child); } };
     running.set(id, job);
 
     const started = Date.now();
@@ -238,10 +238,15 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     try {
       ready ??= prepare();
       try { await ready; } catch (e) { ready = null; throw e; }
-      const key = keep ? results.keyOf(files, main) : null;
-      const same = key && await results.get(key);
+      const key = keep ? results.keyOf(files, main, { engine: 'tectonic', version, fonts: await fontsStamp() }) : null;
+      const same = key && await results.get(key, files);
       if (job.cancelled) return { ok: false, cancelled: true };
-      if (same) return { ...same, seconds: (Date.now() - started) / 1000 };
+      if (same) {
+        // What was made is told again, so that whoever watches sees the same parts as the first time.
+        const { steps, ...answer } = same;
+        for (const s of steps ?? retell(files, main)) onStep(s);
+        return { ...answer, seconds: (Date.now() - started) / 1000 };
+      }
       const s = await openSession(id, keep);
       // The cancelled compile must let go of the folder before this one uses it.
       const before = s.queue;
@@ -265,7 +270,8 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
       // Large pictures are put into the PDF at the end; see images.mjs.
       let light = await images.lighten(files).catch((e) => { console.error('Pictures:', e.message); return files; });
       if (job.cancelled) return { ok: false, cancelled: true };
-      const meter = createMeter({ files, main, pages: s.pages, settled: s.refs.size > 0, report: onProgress, step: onStep });
+      const steps = [];
+      const meter = createMeter({ files, main, pages: s.pages, settled: s.refs.size > 0, report: onProgress, step(what) { if (what.type === steps.at(-1)?.type && ['page', 'write'].includes(what.type)) steps.pop(); steps.push(what); onStep(what); } });
 
       let refs = s.refs;
       let result;
@@ -315,7 +321,11 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
       if (timedOut) problems.unshift({ severity: 'error', file: null, line: null, message: `Compiling took longer than ${minutes(limit)} and was stopped.` });
       if (!pdf && !problems.some((p) => p.severity === 'error')) problems.unshift({ severity: 'error', file: null, line: null, message: /did not produce ".*\.xdv"/.test(stderr) ? 'The document is empty. Add some text to make a PDF.' : 'No PDF was produced. See the log for details.' });
       const answer = finished(result, problems, passes, started);
-      if (key && answer.ok) results.put(key, answer);
+      if (key && answer.ok) {
+        // Tectonic writes the places in its own way, so a file counts as read when its name is there at all.
+        const used = job.used?.replace(/\\ /g, ' ');
+        results.put(key, files, { ...answer, steps }, used ? { inside: new Set(names.filter((n) => used.includes(path.posix.basename(n)))) } : null);
+      }
       return answer;
     } finally {
       release?.();
@@ -337,5 +347,8 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
 
   const dispose = () => Promise.all([results?.settled(), ...[dirs.work, dirs.out].map((d) => rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}))]);
 
-  return { compile, cancel, forget, warmUp, dispose, cancelAll: () => { for (const job of running.values()) job.cancel(); } };
+  /** It can always be used: its programs are downloaded at the first compile. */
+  const about = async () => ({ available: true, version: `Tectonic ${TECTONIC_VERSION}`, distribution: 'comes with LaTeXic' });
+
+  return { id: 'tectonic', runtime: 'native', execution: 'local', about, compile, cancel, forget, warmUp, dispose, cancelAll: () => { for (const job of running.values()) job.cancel(); } };
 }

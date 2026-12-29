@@ -14,11 +14,11 @@ const key = process.env.LATEXIC_API_KEY || null;
 const local = isLoopback(host);
 // Running programs is only offered to the person at this computer.
 const dataDir = process.env.LATEXIC_DATA ?? path.join(path.dirname(defaultDataDir()), 'latexic-web');
-const engine = createEngine({ dataDir, runPrograms: local });
+const engine = createEngine({ dataDir, runPrograms: local, engines: local ? null : ['tectonic', 'typst'] }); // documents of strangers stay with the engine that is confined best
 engine.warmUp().catch((e) => console.error(e.message));
 // On a server that others can reach, each browser keeps its own extensions.
 const extensions = createExtensionFolders({ shipped: path.join(root, 'extensions'), own: local ? path.join(dataDir, 'extensions') : null });
-const app = createHandler({ distDir: path.resolve(root, 'dist'), engine, extensions });
+const app = createHandler({ distDir: process.env.LATEXIC_DIST ?? path.resolve(root, 'dist'), engine, extensions });
 const api = key ? createApi(engine, { key }) : null;
 
 // Other websites open in the same browser must not be able to drive the compiler.

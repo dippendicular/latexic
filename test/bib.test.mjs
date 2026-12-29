@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEntry, checkOnline, closestKey, doiOf, findCites, parseBib, plain, scholarUrl, similarity } from '../engine/bib.js';
+import { checkEntry, checkOnline, closestKey, compareRecord, crossrefRecord, doiOf, findCites, parseBib, plain, scholarUrl, similarity } from '../engine/bib.js';
 
 test('reads entries, strings, joins and nested braces', () => {
   const { entries, errors } = parseBib('@string{acm = "ACM Press"}\n% note\n@Article{a1, author = {A {B} C and D}, title="The {\\TeX} \\"{o}",\n journal = acm # " J", year = 1999, month = jan,}\n@book(b2, title={X})\n');
@@ -21,6 +21,38 @@ test('finds citations with exact positions', () => {
   const c = findCites(s);
   assert.deepEqual(c.map((x) => [x.key, x.line]), [['a', 1], ['b', 1], ['c', 2], ['d', 2]]);
   for (const x of c) assert.equal(s.slice(x.start, x.end), x.key);
+});
+
+test('finds every key of the commands of biblatex that take several', () => {
+  const keys = (s) => findCites(s).map((c) => { assert.equal(s.slice(c.start, c.end), c.key); return c.key; });
+  assert.deepEqual(keys('\\autocites{c}{d}'), ['c', 'd']);
+  assert.deepEqual(keys('\\parencites(see)(and more)[3]{a}[see][4]{b, c}\n  {d} text {e}'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(keys('\\textcites{a}{b}\n\n{c}'), ['a', 'b']);
+  assert.deepEqual(keys('\\volcite{2}[3]{a} \\cite{b}{c} \\cite[see [1]][2]{d}'), ['a', 'b', 'd']);
+  assert.deepEqual(keys('\\citestyle{acmauthoryear} \\setcitestyle{square} \\citeauthor*{x} \\nocite{y}'), ['x', 'y']);
+  const [c, d] = findCites('x \\autocites{c}{d}.');
+  assert.deepEqual([c.from, c.to, d.from, d.to], [2, 18, 2, 18]);
+});
+
+test('compares every author and not only the first', () => {
+  const people = [['Ashish', 'Vaswani'], ['Noam', 'Shazeer'], ['Jürgen', 'Müller'], ['Ludwig', 'van Beethoven']];
+  const got = (author, list = people) => compareRecord({ fields: { author } }, crossrefRecord({ author: list.map(([given, family]) => ({ given, family })) }));
+  const levels = (...a) => got(...a).map((x) => x.level).join();
+  const text = (...a) => got(...a).map((x) => x.text).join(' ');
+  assert.equal(text('Vaswani, Ashish and Shazeer, Noam and M{\\"u}ller, J. and van Beethoven, Ludwig'), 'All 4 authors match.');
+  assert.equal(levels('A. Vaswani and N. Shazeer and J{\\"u}rgen Mueller and Ludwig van Beethoven'), 'ok');
+  assert.match(text('Vaswani, Ashish and Invented, Ivan and Fake, Fiona'), /Not among the published authors: Invented, Ivan, Fake, Fiona\./);
+  assert.equal(levels('Vaswani, Ashish and Invented, Ivan and Fake, Fiona'), 'bad');
+  assert.equal(levels('Vaswani, Ashish and Shazeer, Noam and M{\\"u}ller, J. and van Beethoven, L. and Fake, Fiona'), 'bad');
+  assert.match(text('Vaswani, Peter and others'), /published author is Ashish Vaswani/);
+  assert.match(text('Vaswani, Ashish and Shazeer, Noam'), /2 authors are missing: Jürgen Müller, Ludwig van Beethoven/);
+  assert.equal(levels('Vaswani, Ashish and others'), 'ok');
+  assert.equal(levels('Shazeer, Noam and others'), 'warn');
+  assert.equal(levels('Shazeer, N. and Vaswani, A. and Müller, J. and van Beethoven, L.'), 'warn');
+  assert.equal(levels('{World Health Organization}', [['', 'World Health Organization']]), 'ok');
+  assert.equal(levels('Li, Wei', [['Little', 'Walter']]), 'bad');
+  assert.equal(levels('King, Jr., Martin and DE Knuth', [['Martin', 'King'], ['Donald E.', 'Knuth']]), 'ok');
+  assert.equal(levels('Wei Zhang', [['Zhang', 'Wei']]), 'ok');
 });
 
 test('checks fields', () => {
@@ -55,7 +87,7 @@ test('online check compares with the published record', async () => {
 test('asks OpenAlex when Crossref does not have the work', async () => {
   const entry = (s) => parseBib(s).entries[0];
   const paper = entry('@inproceedings{m,author={McMahan, H. Brendan and Moore, Eider},title={Communication-Efficient Learning of Deep Networks from Decentralized Data},year=2017}');
-  const work = { display_name: 'Communication-Efficient Learning of Deep Networks from Decentralized Data', publication_year: 2016, doi: 'https://doi.org/10.48550/arxiv.1602.05629', authorships: [{ author: { display_name: 'H. Brendan McMahan' } }] };
+  const work = { display_name: 'Communication-Efficient Learning of Deep Networks from Decentralized Data', publication_year: 2016, doi: 'https://doi.org/10.48550/arxiv.1602.05629', authorships: [{ author: { display_name: 'H. Brendan McMahan' } }, { author: { display_name: 'Eider Moore' } }] };
   const get = (crossref, results) => async (url) => (url.includes('crossref') ? { ok: crossref === 200, status: crossref, json: async () => ({ message: { items: [] } }) } : { ok: !!results, status: results ? 200 : 503, json: async () => ({ results }) });
   const r = await checkOnline(paper, get(200, [work]));
   assert.equal(r.items.map((i) => i.level).join(), 'ok,ok,ok,ok');

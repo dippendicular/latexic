@@ -1,0 +1,15 @@
+{
+  "id": "matlab",
+  "name": "MATLAB integration",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Runs the .m files of your project with MATLAB or Octave and turns matrices into LaTeX.",
+  "category": "data",
+  "keywords": ["octave", "matrix", "figure", "simulation"],
+  "permissions": ["read", "write", "terminal"],
+  "desktop": true,
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit"]
+}

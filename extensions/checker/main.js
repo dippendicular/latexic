@@ -51,7 +51,8 @@ function check(files) {
 let found = [];
 async function read() {
   const names = (await latexic.files.list()).filter((n) => /\.(tex|ltx)$/i.test(n));
-  return Promise.all(names.map(async (n) => [n, (await latexic.files.read(n)).replace(/\r\n/g, '\n')]));
+  // Another project may have come to the front since the list was made; then a file is gone and "project" runs this again.
+  return (await Promise.all(names.map(async (n) => [n, (await latexic.files.read(n).catch(() => null))?.replace(/\r\n/g, '\n')]))).filter(([, text]) => text !== undefined);
 }
 async function run() {
   found = check(await read());

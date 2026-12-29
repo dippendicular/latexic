@@ -3,6 +3,11 @@
   "name": "Lucidchart",
   "version": "1.0.0",
   "description": "Keeps the Lucidchart diagrams of your project together and adds them as figures.",
+  "category": "figures",
+  "keywords": [
+    "diagram",
+    "flowchart"
+  ],
   "permissions": [
     "link",
     "write",

@@ -44,6 +44,12 @@ export function readDocument(files, main) {
   return { starts: new Map([...starts].map(([n, at]) => [n, at / whole])), pieces: pieces.filter((p) => p.name || p.kind !== 'section').map((p) => ({ ...p, at: p.at / whole })) };
 }
 
+/** The steps of a document that was made earlier, when nobody wrote them down. */
+export function retell(files, main) {
+  const { pieces } = readDocument(files, main);
+  return [{ type: 'round', round: 1, of: 1, pieces: pieces.map(({ kind, name, file, level }) => ({ kind, name, file, level })) }, { type: 'done', pieces: [...pieces.keys()] }];
+}
+
 /** The pages that things were on in the pass before: { labels: Map, titles: Map }, from the .aux files. */
 function pagesBefore(refs) {
   const labels = new Map();
@@ -69,7 +75,7 @@ export function createMeter({ files, main, pages = 0, settled = false, report, s
   const all = Object.entries(files).filter(([n]) => isTex(n)).map(([, b]) => Buffer.from(b).toString('latin1')).join('\n');
   const { starts, pieces } = readDocument(files, main);
   // Citations take a round of their own, and the last pass only confirms that nothing moved.
-  const expected = settled ? 1 : /\\(?:no)?cite|\\bibliography|\\printbibliography/.test(all) ? 4 : /\\(?:ref|eqref|pageref|autoref|cref|tableofcontents|label)\b/.test(all) ? 3 : 2;
+  const expected = settled ? 1 : /\\[a-zA-Z]*cite|\\bibliography|\\printbibliography/.test(all) ? 4 : /\\(?:ref|eqref|pageref|autoref|cref|tableofcontents|label)\b/.test(all) ? 3 : 2;
   let passes = 0;
   let shown = 0;
   let known = pages;
@@ -114,7 +120,7 @@ export function createMeter({ files, main, pages = 0, settled = false, report, s
       const { labels, titles } = pagesBefore(refs);
       on = pieces.map((p) => (p.kind === 'section' ? titles.get(p.name) : undefined) ?? labels.get(p.label));
       left = new Set(pieces.keys());
-      step({ type: 'round', round: passes, of: Math.max(expected, passes), pieces: pieces.map(({ kind, name, file, level }) => ({ kind, name, file, level })) });
+      step({ type: 'round', round: passes, of: Math.max(expected, passes), pieces: pieces.map(({ kind, name, file, level }, i) => ({ kind, name, file, level, ...(on[i] ? { page: on[i] } : {}) })) });
       report(message, shown);
       send(0);
     },

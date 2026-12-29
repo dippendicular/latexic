@@ -1,0 +1,15 @@
+{
+  "id": "git",
+  "name": "Git integration",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "See what changed, commit, and push or pull, for the project that is open.",
+  "category": "tools",
+  "keywords": ["version control", "github", "gitlab", "commit"],
+  "permissions": ["git", "read", "write"],
+  "desktop": true,
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit"]
+}

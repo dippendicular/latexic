@@ -38,11 +38,11 @@ export const loadProject = (id) => inTurn(async () => {
 
 /** Writes what changed. Resolves to the names of files that others changed at the same time, whose copies were kept. */
 export const saveProject = (p) => {
-  const now = { id: p.id, name: p.name, main: p.main, updated: p.updated, files: { ...p.files } };
+  const now = { id: p.id, name: p.name, main: p.main, engine: p.engine, updated: p.updated, files: { ...p.files } };
   return inTurn(async () => {
     const before = synced.id === now.id ? synced.files : {};
     const names = Object.keys(now.files);
-    const info = { id: now.id, name: now.name, main: now.main, updated: now.updated, count: names.length, remove: Object.keys(before).filter((n) => !now.files[n]) };
+    const info = { id: now.id, name: now.name, main: now.main, engine: now.engine, updated: now.updated, count: names.length, remove: Object.keys(before).filter((n) => !now.files[n]) };
     const changed = Object.fromEntries(names.filter((n) => now.files[n] !== before[n]).map((n) => [n, now.files[n]]));
     const { kept } = await value('save', { id: now.id }, writeZip({ ...changed, [INFO]: new TextEncoder().encode(JSON.stringify(info)) }, 0));
     synced = { id: now.id, files: now.files };

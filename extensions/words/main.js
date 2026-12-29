@@ -20,7 +20,7 @@ async function draw() {
   const { main } = await latexic.document();
   if (!main) return;
   const rows = [];
-  for (const p of (await latexic.files.list()).filter((n) => /\.(tex|ltx)$/i.test(n))) { const n = count(await latexic.files.read(p)); if (n) rows.push([p, n]); }
+  for (const p of (await latexic.files.list()).filter((n) => /\.(tex|ltx)$/i.test(n))) { const n = count(await latexic.files.read(p).catch(() => '')); if (n) rows.push([p, n]); }
   const total = rows.reduce((a, r) => a + r[1], 0);
   const key = `${today()} ${main}`;
   // Where the day started, for this document.

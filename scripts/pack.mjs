@@ -33,8 +33,8 @@ await build({
     ...shared,
     directories: { output },
     extraResources: [...shared.extraResources.filter((r) => r.to !== 'vendor'), { from: path.relative(root, vendor), to: 'vendor' }, { from: 'cli/latexic.sh', to: 'bin/latexic' }, { from: 'build/icon.png', to: 'icon.png' }, ...(system === 'darwin' ? [{ from: 'extensions', to: 'extensions' }] : [])],
-    linux: { extraFiles: [{ from: 'extensions', to: 'extensions' }], files: ['package.json', '!node_modules/node-pty/prebuilds/**'], icon: 'build/icon.png', executableName: 'latexic-app', category: 'Office' },
-    mac: { files: ['package.json', '!node_modules/node-pty/build/**', '!node_modules/node-pty/prebuilds/win32*/**'], icon: 'build/icon.png', category: 'public.app-category.productivity', identity: null, darkModeSupport: true },
+    linux: { extraFiles: [{ from: 'extensions', to: 'extensions' }], files: ['package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'templates/*', '!node_modules/node-pty/prebuilds/**'], icon: 'build/icon.png', executableName: 'latexic-app', category: 'Office' },
+    mac: { files: ['package.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'templates/*', '!node_modules/node-pty/build/**', '!node_modules/node-pty/prebuilds/win32*/**'], icon: 'build/icon.png', category: 'public.app-category.productivity', identity: null, darkModeSupport: true },
   },
 });
 

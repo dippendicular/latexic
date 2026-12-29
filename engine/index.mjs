@@ -8,17 +8,21 @@ import { fileURLToPath } from 'node:url';
 import { MAX_TOTAL, readZip, safePath, stripWrapper, writeZip } from './archive.mjs';
 import { checkCitations } from './citations.js';
 import { createCompiler } from './compiler.mjs';
+import { EngineError, createCompilers } from './compilers.mjs';
+import { DEFAULT_ENGINE, ENGINES, createDiscovery, usualEngine } from './engines.mjs';
 import { fetchEngine } from './fetch.mjs';
 import { parseDocument } from './latex/parse.js';
 import { serializeDocument } from './latex/serialize.js';
 import { outline } from './outline.js';
-import { detectMain, encode, isTex } from './project.js';
+import { detectMain, encode, isTex, isTypst } from './project.js';
 import { createKernels } from './kernel.mjs';
 import { createRunner } from './runner.mjs';
+import { createTexCompiler } from './texlive.mjs';
+import { createTypstCompiler } from './typst.mjs';
 import { readSync } from './synctex.js';
 import { CATEGORIES, TEMPLATES } from './templates.js';
 
-export { CATEGORIES, TEMPLATES, checkCitations, detectMain, outline, parseDocument, readZip, safePath, serializeDocument, writeZip };
+export { CATEGORIES, DEFAULT_ENGINE, ENGINES, EngineError, TEMPLATES, checkCitations, detectMain, outline, parseDocument, readZip, safePath, serializeDocument, writeZip };
 
 /** A mistake in what the engine was asked to do, as opposed to a mistake in the document. */
 export class InputError extends Error {}
@@ -70,7 +74,7 @@ export function prepareProject(input, main) {
     files[clean] = typeof content === 'string' ? encode(content) : content;
   }
   const chosen = main === undefined || main === null ? detectMain(files) : safePath(main);
-  if (!chosen) throw new InputError('No LaTeX document was found. It needs a .tex file with \\documentclass.');
+  if (!chosen) throw new InputError('No LaTeX document was found. It needs a .tex file with \\documentclass, or a .typ file.');
   if (!files[chosen]) throw new InputError(`${chosen} is not in this project.`);
   return { files, main: chosen };
 }
@@ -84,7 +88,7 @@ export async function loadProject(target, { main, except } = {}) {
     const { files, skipped } = readZip(new Uint8Array(await readFile(full)));
     return { dir: null, skipped, ...prepareProject(stripWrapper(files), main) };
   }
-  if (info.isFile() && !isTex(full)) throw new InputError(`${target} is not a .tex file, a folder or a .zip.`);
+  if (info.isFile() && !isTex(full) && !isTypst(full)) throw new InputError(`${target} is not a .tex or .typ file, a folder or a .zip.`);
   const dir = info.isFile() ? path.dirname(full) : full;
   return { dir, skipped: [], ...prepareProject(await readFolder(dir, { except }), main ?? (info.isFile() ? path.basename(full) : undefined)) };
 }
@@ -95,10 +99,13 @@ export async function loadProject(target, { main, except } = {}) {
  *   vendorDir    where the TeX programs are; they are downloaded there on first use when missing
  *   shared       allow several processes to use the same dataDir (default true)
  *   timeLimit    longest time for one TeX pass, in milliseconds (default 15 minutes)
+ *   engines      ids of the engines that may be chosen (default: all that are found)
+ *   discovery    how installed engines are found, see engines.mjs
  *   runPrograms  also offer `engine.programs`, which runs code with this user's full rights (default false)
  */
-export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendor(dataDir), shared = true, timeLimit, runPrograms = false } = {}) {
-  const compiler = createCompiler({ vendorDir, dataDir, shared, timeLimit });
+export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendor(dataDir), shared = true, timeLimit, engines = null, discovery = createDiscovery(), runPrograms = false } = {}) {
+  const tectonic = createCompiler({ vendorDir, dataDir, shared, timeLimit });
+  const compilers = createCompilers({ engines, providers: [tectonic, ...['pdflatex', 'xelatex', 'lualatex'].map((id) => createTexCompiler({ id, discovery, dataDir, shared, timeLimit })), createTypstCompiler({ discovery, vendorDir, dataDir, timeLimit })] });
   const programs = runPrograms ? Object.assign(createRunner({ dataDir }), { kernels: createKernels({ dataDir }) }) : null;
   let fetching = null;
 
@@ -112,17 +119,22 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
   /**
    * Compiles `files` ({ path: text or bytes }) or `path` (a .tex file, folder or .zip).
    * Give the same `id` each time for one project: later compiles are then faster, and a new one replaces one in progress.
-   * `timeLimit` can shorten the engine's own limit for this compile.
+   * `engine` is one of ENGINES (default: Tectonic, or Typst for a .typ file). An engine that is not on this computer throws an EngineError; another is
+   * never used in its place. `timeLimit` can shorten the engine's own limit for this compile.
    * Mistakes in the document do not throw; they are in `problems`.
    */
-  async function compile({ files: given, path: from, main: wanted, id, onProgress = () => {}, onPreview, onStep, signal, timeLimit: shorter }) {
+  async function compile({ files: given, path: from, main: wanted, id, engine: wantedEngine, policy, onProgress = () => {}, onPreview, onStep, signal, timeLimit: shorter }) {
     if (!given && !from) throw new InputError('Give either files or a path.');
     signal?.throwIfAborted();
     const { files, main } = given ? prepareProject(given, wanted) : await loadProject(from, { main: wanted });
-    await setup(onProgress);
+    const engine = wantedEngine ?? usualEngine(main);
+    const compiler = await compilers.choose(engine, { main, policy });
+    if (compiler === tectonic) await setup(onProgress);
     signal?.throwIfAborted();
     const key = id ?? randomUUID();
     const stop = () => compiler.cancel(key);
+    // With another engine than the last time, that one stops as well.
+    compilers.cancel(key);
     const work = compiler.compile({ id: key, files, main, onProgress, onPreview, onStep, timeLimit: shorter, keep: id !== undefined });
     signal?.addEventListener('abort', stop, { once: true });
     try {
@@ -130,7 +142,7 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
       signal?.throwIfAborted();
       let sync = null;
       return {
-        ...r, main,
+        ...r, main, engine,
         /** The source line behind a place on a page, in points from its top left: { file, line } or null. */
         sourceAt(page, x, y) { return r.sync ? (sync ??= readSync(r.sync, Object.keys(files))).find(page, x, y) : null; },
       };
@@ -142,15 +154,17 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
 
   return {
     compile, setup, programs,
+    /** The engines, and which of them can be used on this computer. `refresh` looks for them again. */
+    engines({ refresh = false } = {}) { if (refresh) discovery.refresh(); return compilers.list(); },
     /** Prepares the engine ahead of the first compile. */
-    warmUp: () => setup().then(() => compiler.warmUp()),
-    cancel: compiler.cancel, forget: compiler.forget,
+    warmUp: () => setup().then(() => tectonic.warmUp()),
+    cancel: compilers.cancel, forget: compilers.forget,
     /** Stops everything and removes temporary files. */
     async close() {
-      compiler.cancelAll();
+      compilers.cancelAll();
       programs?.stopAll();
       programs?.kernels.stopAll();
-      await compiler.dispose();
+      await compilers.dispose();
     },
   };
 }

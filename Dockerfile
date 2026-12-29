@@ -12,6 +12,8 @@ RUN npm ci --no-audit --no-fund
 COPY scripts/fetch-engine.mjs ./scripts/
 COPY engine/fetch.mjs ./engine/
 RUN node scripts/fetch-engine.mjs
+COPY scripts/fetch-fonts.mjs ./scripts/
+RUN node scripts/fetch-fonts.mjs
 COPY scripts/warm-cache.mjs ./scripts/
 RUN node scripts/warm-cache.mjs
 COPY scripts/template-thumbs.mjs ./scripts/
@@ -31,6 +33,7 @@ FROM build AS pack
 ADD --checksum=sha256:dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002 https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz /tmp/sign.tar.gz
 RUN tar -xzf /tmp/sign.tar.gz -C /usr/local/bin --strip-components=1 --wildcards '*/rcodesign'
 COPY build/icon.png ./build/
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY electron ./electron
 COPY cli ./cli
 RUN node scripts/pack.mjs linux-x64
@@ -48,6 +51,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 ENV NODE_ENV=production LATEXIC_HOST=0.0.0.0 LATEXIC_DATA=/data
 COPY --from=production /app/package.json ./
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=production /app/node_modules ./node_modules
 COPY --from=production /app/engine ./engine
 COPY --from=production /app/vendor ./vendor

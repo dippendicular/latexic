@@ -1,0 +1,15 @@
+{
+  "id": "semantic-scholar",
+  "name": "Semantic Scholar",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Find published papers with their citation counts, cite them and add them to your .bib file.",
+  "category": "references",
+  "keywords": ["papers", "citations", "bibtex", "search"],
+  "permissions": ["read", "write", "network", "link"],
+  "hosts": ["api.semanticscholar.org"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "bib", "papers"]
+}

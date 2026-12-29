@@ -6,26 +6,30 @@ import './style.css';
 import { chooseFrom, h, toast, dialog, confirmDialog, pickFiles, saveAs, debounce } from './ui.js';
 import { TOOL_ICONS, colourMenu, createToolbar, sizeGrid, symbolMenu } from './toolbar.js';
 import * as store from './store.js';
-import { decode, encode, imageType, isImage, isTex, isText, newProject, projectFromZip, detectMain, references, relativeToMain, resolveGraphic, uniquePath } from 'latexic-engine/project.js';
+import { decode, encode, imageType, isImage, isTex, isText, isTypst, newProject, projectFromZip, detectMain, references, relativeToMain, resolveGraphic, uniquePath } from 'latexic-engine/project.js';
 import { safePath, writeZip } from 'latexic-engine/archive.mjs';
 import { CATEGORIES, TEMPLATES } from 'latexic-engine/templates.js';
 import { isRunnable, missingPackage, runFile, showTools, stopJob } from './run.js';
 import { compileProject } from './compile.js';
+import { editProfile, profileCard } from './profile.js';
+import { compileHere, forgetKept, keptBytes } from './typstlocal.js';
+import { languageOf, usualEngine, DEFAULT_ENGINE, ENGINES } from 'latexic-engine/enginenames.js';
 import { createCodeEditor } from './code.js';
 import { documentOutline, outline } from 'latexic-engine/outline.js';
 import { closeMenu, createMenuBar, showMenu } from './menu.js';
 import { KINDS, askInsert, insertUnder } from './insert.js';
 import { LEVELS, countOf, drawGroups, explain, fixAll, inWords, kindOf } from './warnings.js';
 import { PAGES, THEMES as COLOURS, pageEditor, themeEditor, usePage, useTheme } from './theme.js';
-import { allTimes, createTimer, noteWork, setGoal, timeCard } from './timer.js';
+import { allTimes, createTimer, noteWork, setAbout, setGoal, timeCard } from './timer.js';
 import * as spaces from './workspaces.js';
 import { createTerminalPanel } from './terminal.js';
 import { createExtensions } from './extensions.js';
 import { createBottomPanel, createSide } from './activity.js';
 import { createSearch } from './search.js';
 import { createProgressView } from './progress.js';
-import { drawOverview, motto, progressOf, stateOf } from './dashboard.js';
-import { sectionsDone, wordParts } from 'latexic-engine/words.js';
+import { aboutOf } from './about.js';
+import { aboutProject, drawOverview, motto } from './dashboard.js';
+import { wordParts } from 'latexic-engine/words.js';
 import { ICONS, icon } from './icons.js';
 import { createProgramsView } from './programs.js';
 import { createStatusBar } from './statusbar.js';
@@ -33,6 +37,8 @@ import { createTasks, scriptsOf } from './tasks.js';
 import { showPalette } from './palette.js';
 import { chooseImage, fileSize, isMedia, mediaSheet, prepareMedia } from './media.js';
 import { citeCard, showCitations, showReport } from './citations.js';
+import { sendFeedback } from './feedback.js';
+import { createTabs } from './tabs.js';
 import { findCites, parseBib, yearOf } from 'latexic-engine/bib.js';
 import { limits, saveVersion, showHistory, versionRows } from './history.js';
 import { DEFAULTS, acceptSettings, resetSettings, showSettings } from './settings.js';
@@ -145,15 +151,22 @@ const openButton = h('button.primary.has-menu', { type: 'button', id: 'open', 'a
 const mottoLine = h('p.motto');
 const overview = h('section.page-overview');
 const count = h('small');
-const gallery = h('section.page-templates', { hidden: true }, h('div.gallery-head', {}, h('h2', {}, 'Create a new project'), categoryPicker),
+const quickOpen = h('div.quick-open', { hidden: true });
+function drawQuick() {
+  const latest = [...known].sort((a, b) => b.updated - a.updated).slice(0, 5);
+  quickOpen.replaceChildren(h('h2', {}, 'Open'), h('div.quick-row', {}, openItems().map((o) => h('button', { type: 'button', title: o.hint, onclick: o.run }, o.label)), latest.length ? h('span.quick-line') : null, latest.map((p) => h('button.quiet', { type: 'button', title: p.path, onclick: () => switchTo(p.id).catch(fail) }, p.name))));
+}
+const gallery = h('section.page-templates', { hidden: true }, quickOpen, h('div.gallery-head', {}, h('h2', {}, 'Create a new project'), categoryPicker),
   CATEGORIES.map((c) => h('div.gallery', { 'data-category': c }, h('h3', {}, c), h('div.templates', {}, TEMPLATES.filter((t) => t.category === c).map((t) => h('button', { type: 'button', 'data-template': t.id, onclick: () => createFrom(t) },
     h('span.template-page', {}, t.id === 'blank' ? null : t.code ? h('pre', {}, t.code) : h('img', { src: `/templates/${t.id}.png`, alt: '', loading: 'lazy' })), h('strong', {}, t.name), h('span', {}, t.about)))))));
 const projectPage = h('section.page-projects', { hidden: true }, h('div.projects', {}, h('h2', {}, 'Your projects'), recent), spaceList);
 const pages = { overview, projects: projectPage, templates: gallery };
 const startTabs = h('div.start-tabs', { role: 'tablist', 'aria-label': 'Start' }, [['overview', 'Overview'], ['projects', 'Projects'], ['templates', 'New project']].map(([id, label]) => h('button', { type: 'button', role: 'tab', 'data-page': id, onclick: () => showPage(id) }, label, id === 'projects' ? count : null)));
-let page = null; // chosen by the user; otherwise the overview, or the templates while there are no projects
+const chosenPage = { home: null, new: null }; // chosen by the user; otherwise the overview, or the templates while there are no projects
 function showPage(id, chosen = true) {
-  if (chosen) page = id;
+  if (chosen) chosenPage[projectTabs.place] = id;
+  startTabs.firstChild.hidden = !known.length || projectTabs.place !== 'home'; // the overview is only at home
+  quickOpen.hidden = projectTabs.place !== 'new' || id !== 'templates';
   for (const [k, node] of Object.entries(pages)) node.hidden = k !== id;
   for (const b of startTabs.children) { const on = b.dataset.page === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
   start.scrollTop = 0;
@@ -165,25 +178,37 @@ const start = h('main.start', {},
 function removeButton(p) {
   const [verb, about] = !projects.inFolder(p.id) ? ['Delete', 'The project, its files and its version history are removed from this device. This cannot be undone.']
     : p.own ? ['Delete', disk.desktop ? `The folder ${p.path} is moved to the Recycle Bin, with its version history.` : `The folder ${p.path} is deleted, with its version history. This cannot be undone.`] : ['Remove', `It is only taken off this list. The folder ${p.path} stays as it is.`];
-  return h('button.quiet', { type: 'button', 'aria-label': `${verb} ${p.name}`, onclick: async () => { if (await confirmDialog(`${verb} "${p.name}"?`, about, verb)) { await projects.remove(p).catch(fail); drawRecent().catch(fail); } } }, verb);
+  return h('button.quiet', { type: 'button', 'aria-label': `${verb} ${p.name}`, onclick: async () => { if (await confirmDialog(`${verb} "${p.name}"?`, about, verb)) { await projects.remove(p).then(() => { projectTabs.drop(p.id); if (prefs.mergeExperiment) import('./crdt/recorder.js').then((m) => m.forget(p.id)).catch(fail); }, fail); drawRecent().catch(fail); } } }, verb);
+}
+async function changeProfile() {
+  const r = await editProfile({ author: prefs.author, email: prefs.email, profile: prefs.profile, picture: (await store.listThumbs()).get('me') ?? null });
+  if (!r) return;
+  await store.saveThumb('me', r.picture);
+  Object.assign(prefs, { author: r.author, email: r.email, profile: r.profile });
+  savePrefs();
+  await drawRecent();
 }
 const thumbUrls = [];
 async function drawRecent() {
   const [list, thumbs] = await Promise.all([projects.list(), store.listThumbs()]);
   known = list;
   drawSpaces();
+  drawQuick();
+  projectTabs.follow(list);
   if (prefs.recentSort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
   for (const url of thumbUrls.splice(0)) URL.revokeObjectURL(url);
-  const picture = (id) => { const url = thumbs.get(id) && URL.createObjectURL(thumbs.get(id)); if (url) thumbUrls.push(url); return h('span.recent-page', {}, url ? h('img', { src: url, alt: '' }) : null); };
-  const open = (id) => projects.load(id).then(openProject).catch(fail);
+  const picture = (id) => { const logo = thumbs.get(`logo:${id}`); const blob = logo ?? thumbs.get(id); const url = blob && URL.createObjectURL(blob); if (url) thumbUrls.push(url); return h(`span.recent-page${logo ? '.logo' : ''}`, {}, url ? h('img', { src: url, alt: '' }) : null); };
+  const face = thumbs.get('me') ? URL.createObjectURL(thumbs.get('me')) : null;
+  if (face) thumbUrls.push(face);
+  const open = (id) => switchTo(id).catch(fail);
   const times = allTimes();
   count.textContent = list.length || '';
-  startTabs.firstChild.hidden = !list.length;
-  if (list.length) overview.replaceChildren(drawOverview({ projects: list, picture, author: prefs.author, open, settings: () => openSettings('writing') }));
-  showPage(page && (page !== 'overview' || list.length) ? page : list.length ? 'overview' : 'templates', false);
+  if (list.length) overview.replaceChildren(drawOverview({ projects: list, picture, open, me: profileCard({ author: prefs.author, profile: prefs.profile, picture: face, edit: () => changeProfile().catch(fail) }) }));
+  const page = chosenPage[projectTabs.place] ?? (projectTabs.place === 'new' ? 'templates' : 'overview');
+  showPage(page !== 'overview' || list.length ? page : 'templates', false);
   recent.replaceChildren(...(list.length ? list.map((p) => h('div.recent-row', {},
     h('button.recent-open', { type: 'button', title: p.path, onclick: () => open(p.id) }, picture(p.id), h('strong', {}, p.name), h('span.recent-info', {}, `${new Date(p.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, ${p.count} ${p.count === 1 ? 'file' : 'files'}`)),
-    h('span.recent-state', {}, stateOf(times[p.id] ?? {}), progressOf(times[p.id] ?? {})), removeButton(p)))
+    h('span.recent-state', { title: aboutProject(times[p.id] ?? {}).text }, aboutProject(times[p.id] ?? {}).text), h('button.quiet', { type: 'button', 'aria-label': `About ${p.name}`, onclick: () => editAbout(p).then(drawRecent).catch(fail) }, 'About'), removeButton(p)))
     : [h('p.muted', {}, 'Nothing here yet. Projects are saved as you work.')]));
 }
 
@@ -212,10 +237,24 @@ async function enterSpace(w) {
 }
 /** Goes to another project without passing the start screen. */
 async function switchTo(id) {
+  const mine = ++going;
   if (project?.id === id) return;
+  // Read first: when it cannot be opened, the project in front stays. Only the last of several quick clicks counts.
+  const next = await projects.load(id);
+  if (mine !== going) return;
   if (project) leave();
   await saving;
-  await openProject(await projects.load(id));
+  if (mine !== going) return;
+  await openProject(next);
+}
+let going = 0;
+const projectTabs = createTabs({ fail, keys: (id) => keysIn(id), show: (place, tab) => (place === 'home' ? closeProject() : place === 'new' ? showNewTab(tab) : switchTo(tab.id).catch((e) => { projectTabs.draw(); throw e; })) });
+function showNewTab(tab) {
+  going++;
+  if (project) leave();
+  chosenPage.new = null;
+  projectTabs.fresh(tab);
+  showStart('New tab - LaTeXic');
 }
 
 const createFrom = (t) => {
@@ -268,6 +307,7 @@ function openSettings(section) {
   showSettings({
     openText: openSettingsText, prefs, changed, section: typeof section === 'string' ? section : undefined, on: { desktop: disk.desktop, programs: canRun },
     custom: {
+      profile: () => h('div.part', {}, h('small', {}, 'Your picture, username, ORCID, Google Scholar, GitHub, LinkedIn and website. Shown on the first screen, and kept on this device.'), buttons(button('settings-profile', 'Edit profile', async () => { await changeProfile(); document.querySelector('.settings-box')?.remove(); openSettings('writing'); }))),
       theme: () => themeEditor({ get: myColours, set: (t) => { prefs.customTheme = t; savePrefs(); applySettings('customTheme'); }, isDark, showSide: (side) => { prefs.theme = side; savePrefs(); applySettings('theme'); } }),
       page: () => pageEditor({ get: myPage, set: (c) => { prefs.visualCustom = c; savePrefs(); applySettings('visualCustom'); } }),
       home() {
@@ -285,7 +325,15 @@ function openSettings(section) {
         button('export-settings', 'Save to a file', () => { const { files, preview, tasks: _own, ...rest } = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, prefs[k]])); saveAs(encode(JSON.stringify(rest, null, 2)), 'latexic-settings.json', 'application/json'); }),
         button('import-settings', 'Load from a file', async () => { const [f] = await pickFiles('.json'); if (!f) return; const v = readJson(await f.text()).value; if (!v) throw new Error('This is not a settings file.'); acceptSettings(prefs, v); savePrefs(); applySettings(); reopen(); toast('Settings loaded.'); }),
         button('reset-settings', 'Back to the defaults', async () => { if (!(await confirmDialog('Reset all settings?', 'Everything here goes back to how it was at first. Projects and the project folder stay as they are.', 'Reset'))) return; resetSettings(prefs); savePrefs(); applySettings('zoom'); applySettings(); reopen(); }))),
-      about: () => h('p.muted', {}, `LaTeXic ${__VERSION__}, ${disk.desktop ? 'desktop app' : 'browser version'}`),
+      kept() {
+        const size = h('small');
+        const clear = button('forget-kept', 'Remove', async () => { await forgetKept(); await show(); });
+        const show = async () => { const n = await keptBytes(); size.textContent = n ? `${(n / 1e6).toFixed(0)} MB: Typst with its fonts, and PDFs it made. Your projects are not part of this.` : 'Nothing.'; clear.disabled = !n; };
+        show().catch(fail);
+        return h('div.part', {}, size, buttons(clear));
+      },
+      about: () => h('div', {}, h('p.muted', {}, `LaTeXic ${__VERSION__}, ${disk.desktop ? 'desktop app' : 'browser version'}`),
+        h('p.muted', {}, 'Free software under the GNU AGPL, version 3. ', h('a', { href: 'https://github.com/dippendicular/latexic', target: '_blank', rel: 'noopener' }, 'Source code'))),
     },
   });
 }
@@ -299,12 +347,12 @@ async function openFiles(files) {
       const { project: p, skipped } = projectFromZip(zip.name, await bytesOf(zip));
       if (skipped.length) toast(`${skipped.length} file(s) had names that cannot be used and were left out: ${skipped.slice(0, 3).join(', ')}`, 'error');
       await openProject(p);
-    } else if (files.some((f) => isTex(f.name) || /\.(ipynb|py|js|r|jl)$/i.test(f.name))) {
+    } else if (files.some((f) => isDocument(f.name) || /\.(ipynb|py|js|r|jl)$/i.test(f.name))) {
       const map = {};
       for (const f of files) if (safePath(f.name)) map[f.name] = await bytesOf(f);
-      const main = detectMain(map) ?? Object.keys(map).find(isTex) ?? null;
+      const main = detectMain(map) ?? Object.keys(map).find(isDocument) ?? null;
       await openProject(newProject((main ?? firstFile(map)).replace(/\.\w+$/, ''), map, main));
-    } else throw new Error('Choose a .zip project, a .tex file or a notebook.');
+    } else throw new Error('Choose a .zip project, a .tex or .typ file, or a notebook.');
   } catch (e) { fail(e); }
 }
 
@@ -323,7 +371,7 @@ let turn = 0;
 let problems = [];
 const urls = new Map();
 
-const nameInput = h('input.name', { id: 'project-name', 'aria-label': 'Project name', autocomplete: 'off', onchange: () => { project.name = nameInput.value.trim() || 'Untitled'; nameInput.value = project.name; persist(); } });
+const nameInput = h('input.name', { id: 'project-name', 'aria-label': 'Project name', autocomplete: 'off', onchange: () => { project.name = nameInput.value.trim() || 'Untitled'; nameInput.value = project.name; projectTabs.opened(project); persist(); } });
 const seg = (id, label, on) => h('button', { type: 'button', id, onclick: on }, label);
 const modeCode = seg('mode-code', 'Code', () => setMode('code'));
 const modeVisual = seg('mode-visual', 'Visual', () => setMode('visual'));
@@ -547,13 +595,15 @@ const dashboardButton = h('button.quiet.dashboard-button', { type: 'button', id:
 const menuRow = h('div.menu-row', {}, h('div.home-box', {}, h('button.home', { type: 'button', id: 'home', title: 'All projects', 'aria-label': 'All projects', onclick: closeProject }, brand('icon', '', 24, 24)), dashboardButton),
   createMenuBar([['File', fileMenu], ['Edit', editMenu], ['Insert', insertMenu], ['View', viewMenu], ['Go', goMenu], ['Compile', compileMenu], ['Tools', toolsMenu], ['Extensions', extensionMenu], ['Help', helpMenu]]),
   findButton('find'));
-panelButton = h('button.quiet', { type: 'button', id: 'panel-button', title: 'Open or close the bottom panel (Ctrl+J)', 'aria-pressed': 'false', onclick: () => bottom.set(!bottom.open) }, 'Panel');
+panelButton = h('button.quiet', { type: 'button', id: 'panel-button', title: 'Open or close the bottom panel (Ctrl+J)', 'aria-pressed': 'false', 'aria-label': 'Bottom panel', onclick: () => bottom.set(!bottom.open) }, icon(ICONS.panel));
 const wordLabel = h('button.quiet', { type: 'button', id: 'words', hidden: true, title: 'Words of the manuscript, without LaTeX commands and formulas', onclick: () => showWords().catch(fail) });
-const statusBar = createStatusBar({ left: [panelButton, taskNote, wordLabel], right: [savedLabel, timer.label] });
+const statusBar = createStatusBar({ left: [panelButton, taskNote, wordLabel], right: [savedLabel, timer.label, h('button.quiet', { type: 'button', id: 'feedback', title: 'Send feedback or report a bug', 'aria-label': 'Send feedback or report a bug', onclick: () => feedback() }, icon(ICONS.feedback))] });
+const homeBar = createStatusBar({ left: [h('button.quiet', { type: 'button', id: 'home-feedback', onclick: () => feedback('feedback') }, icon(ICONS.feedback), 'Submit feedback'), h('button.quiet', { type: 'button', id: 'home-bug', onclick: () => feedback('bug') }, icon(ICONS.bug), 'Report a bug')] });
+homeBar.classList.add('home-bar');
 const bar = h('header.bar', {}, nameInput, h('div.segment', { role: 'group', 'aria-label': 'Editor' }, modeCode, modeVisual), h('span.grow'), compileButton, saveMenu);
 const desk = h('div.desk', {}, side.bar, side.side, split('left'), h('div.stage', {}, panes, bottom.panel));
 const work = h('div.work', { hidden: true }, menuRow, bar, tabs, desk, statusBar);
-app.append(start, work);
+app.append(projectTabs.bar, start, work, homeBar);
 
 /* ---------- extensions ---------- */
 
@@ -576,6 +626,10 @@ const extensions = createExtensions({
     goto: (file, line) => { if (project) goto({ file, line }, true); },
     files: () => { commit(); return project ? Object.keys(project.files) : []; },
     read(p) { commit(); if (!project?.files[p]) throw new Error(`There is no file "${p}".`); if (!isText(p, project.files[p])) throw new Error(`"${p}" is not text.`); return decode(project.files[p]); },
+    bytes(p) { commit(); if (!project?.files[p]) throw new Error(`There is no file "${p}".`); return new Uint8Array(project.files[p]); },
+    pdf: () => (project && pdf ? new Uint8Array(pdf) : null),
+    save: (name, content) => (typeof content === 'string' || ArrayBuffer.isView(content) || content instanceof ArrayBuffer ? saveAs(content, name, 'application/octet-stream') : saveAs(writeZip(content), name.replace(/(\.zip)?$/i, '.zip'), 'application/zip')),
+    async createProject(name, files) { if (project) leave(); await openProject(newProject(name, files)); },
     document() { commit(); return project && path ? { path, project: project.id, main: project.main, text: isText(path, project.files[path]) ? decode(project.files[path]) : null, problems: problems.map(({ severity, file, line, message }) => ({ severity, file, line, message })), selection: editing() === 'code' ? code.selection() : editing() === 'visual' ? visual?.selection() ?? '' : '' } : { path: null, project: null, text: null, main: null, problems: [], selection: '' }; },
     async write(p, text) {
       if (!project || !safePath(p) || safePath(p) !== p) throw new Error('This name cannot be used.');
@@ -600,9 +654,12 @@ const extensions = createExtensions({
     async git(what, args) {
       if (!disk.desktop) throw new Error('Git is only in the desktop app.');
       if (!project) throw new Error('Open a project first.');
-      if (!(await allowPrograms())) throw new Error('Git was not allowed for this project.');
+      // `quiet`: only looking, for example when a project opens. Then it says that it may not yet, and nobody is asked.
+      const { quiet, ...rest } = args;
+      if (quiet && !project.trusted) return { asks: true };
+      if (!(await allowPrograms(['Use Git in', 'A repository can name programs that Git starts, and they can do anything you can do on this computer. Only allow this if the project is yours or you trust where it came from.', 'Allow Git']))) throw new Error('Git was not allowed for this project.');
       await saveAll();
-      const r = await getJson(`git/${what}`, { body: { ...args, project: project.id } });
+      const r = await getJson(`git/${what}`, { body: { ...rest, project: project.id } });
       if (['pull', 'switch'].includes(what)) await takeChanges();
       return r;
     },
@@ -613,11 +670,11 @@ side.add('extensions', { title: 'Extensions', body: extensions.body, head: exten
 /** Writes everything to disk before another program reads it. */
 async function saveAll() { commit(); persist.flush(); await saving; }
 /** Asks once for each project before anything in it is run. */
-async function allowPrograms() {
+async function allowPrograms([ask, why, yesText] = ['Run programs from', 'Programs, and the packages they install, can do anything you can do on this computer, including reading and deleting your files. Only allow this if you wrote the code or trust where it came from.', 'Allow and run']) {
   const owner = project;
   if (!owner) return false;
   if (owner.trusted) return true;
-  const yes = await confirmDialog(`Run programs from "${owner.name}"?`, 'Programs, and the packages they install, can do anything you can do on this computer, including reading and deleting your files. Only allow this if you wrote the code or trust where it came from.', 'Allow and run');
+  const yes = await confirmDialog(`${ask} "${owner.name}"?`, why, yesText);
   if (!yes || project !== owner) return false;
   owner.trusted = true;
   persist();
@@ -647,7 +704,7 @@ function fileMenu() {
     { label: 'Workspace', items: () => [...spaces.workspaces().map((w) => act(w.name, () => enterSpace(w), { checked: w.id === now?.id })), '-', act('New workspace', newWorkspace), ...(now ? [act('Change this workspace', async () => { await spaces.editWorkspace(await projects.list(), now); drawFiles(); }), act('Close workspace', () => { spaces.openWorkspace(null); drawFiles(); })] : [])] }, '-',
     ...saveItems().slice(0, 3).map((x) => ({ ...x, id: undefined, label: x.label.startsWith('PDF') ? 'Save PDF' : x.label.startsWith('Word') ? 'Save as Word (.docx)' : 'Save zip' })), '-',
     act('Save a version', saveNow, { keys: keysIn('save') }), act('Save a version with a name', nameVersion), act('History', () => openSide('history')), '-',
-    act('Document details', () => openSide('details')), act('Settings', () => openSettings(), { keys: keysIn('settings') }), act('Settings as text (settings.json)', openSettingsText), ...(disk.desktop ? [act('Show project folder', () => disk.reveal(project.id))] : []), '-', act('Back to the dashboard', closeProject, { keys: keysIn('dashboard') }),
+    act('Document details', () => openSide('details')), act('About this project', () => editAbout(project), { hint: 'Description and topics' }), act('Settings', () => openSettings(), { keys: keysIn('settings') }), act('Settings as text (settings.json)', openSettingsText), ...(disk.desktop ? [act('Show project folder', () => disk.reveal(project.id))] : []), '-', act('Back to the dashboard', closeProject, { keys: keysIn('dashboard') }),
   ];
 }
 function editMenu() {
@@ -686,9 +743,33 @@ function goMenu() {
     act('Next problem', () => nextProblem(1), { keys: keysIn('nextProblem'), disabled: !problems.some((p) => p.file) }), act('Problem before', () => nextProblem(-1), { keys: keysIn('previousProblem'), disabled: !problems.some((p) => p.file) }), '-',
     { label: 'Heading', items: () => { const all = headings(); return all.length ? all.slice(0, 40).map((o) => act(`${'\u2003'.repeat(o.level)}${o.title}`, () => gotoHeading(o, o.file))) : [{ label: 'No headings yet', disabled: true, run() {} }]; } }];
 }
+let engines = []; // the compilers, and whether each is on this computer
+const findEngines = (again = false) => getJson(`engines${again ? '?refresh' : ''}`).then((list) => { engines = list; }, () => {});
+/** A file that a PDF can be made of. */
+const isDocument = (p) => isTex(p) || isTypst(p);
+function makeMain(n) {
+  if (languageOf(n) !== languageOf(project.main)) project.engine = undefined; // the chosen one cannot read the other language
+  project.main = n;
+}
+function chooseEngine(id) {
+  project.engine = id === usualEngine(project.main) ? undefined : id;
+  touched();
+  return compile();
+}
+/** The compilers for the language of the main document. */
+const enginesHere = () => {
+  const usual = usualEngine(project.main);
+  const list = engines.filter((e) => ENGINES[e.id]?.language === languageOf(project.main));
+  return list.length ? list : [{ id: usual, name: ENGINES[usual].name, available: true }];
+};
+/** One that is missing can still be read about, but not chosen. */
+const engineItems = () => [
+  ...enginesHere().map((e) => act(`${e.name}${e.id === usualEngine(project.main) ? ' (usual)' : e.available ? `, ${e.distribution}` : ', not on this computer'}`, () => chooseEngine(e.id), { checked: e.id === (project.engine ?? usualEngine(project.main)), disabled: !e.available })),
+  ...(languageOf(project.main) === 'typst' ? (disk.desktop ? [] : ['-', flip('typstHere', 'In this browser, without the server')]) : ['-', act('Look again for TeX Live and MiKTeX', async () => { await findEngines(true); const found = engines.filter((e) => e.available && e.id !== DEFAULT_ENGINE); toast(found.length ? `Found ${found.map((e) => e.name).join(', ')} in ${found[0].distribution}.` : 'No TeX Live or MiKTeX was found on this computer. Tectonic keeps working without it.'); })]),
+];
 function compileMenu() {
   return [act('Compile now', compile, { keys: keysIn('compile') }), flip('auto', 'Auto compile'), '-', act('Fix all warnings', () => applyFix({ label: 'Fix all', run: fixAll(groups) }), { disabled: !groups.some((g) => g.best) }), flip('warnings', 'Show warnings'), act('Show the log', () => showLog(true)), act('Show the progress', () => showPdfTab('progress')), '-',
-    act('Check citations', () => { commit(); return showReport(citations); }), { label: 'Main document', items: () => Object.keys(project.files).filter(isTex).slice(0, 40).map((n) => act(n, () => { project.main = n; touched(); drawFiles(); }, { checked: n === project.main })) }];
+    act('Check citations', () => { commit(); return showReport(citations); }), { label: 'Main document', items: () => Object.keys(project.files).filter(isDocument).slice(0, 40).map((n) => act(n, () => { makeMain(n); touched(); drawFiles(); }, { checked: n === project.main })) }, { label: 'Compile with', items: engineItems }];
 }
 const toggleProblems = () => showPdfTab(pdfTab === 'problems' ? 'pdf' : 'problems');
 const toggleTerminal = () => { if (bottom.open && bottom.tab === 'terminal') bottom.set(false); else { showTab('editor'); bottom.set(true, 'terminal'); } };
@@ -699,7 +780,8 @@ function toolsMenu() {
 function extensionMenu() {
   return [...extensions.menu().flatMap((e) => (e.commands.length > 1 ? [{ label: e.name, items: e.commands.map(([id, title]) => act(title, () => extensions.command(e.id, id))) }] : e.commands.map(([id, title]) => act(title, () => extensions.command(e.id, id))))), '-', ...(project?.files['extension.json'] ? [act('Run this project as an extension', runAsExtension)] : []), act('Manage extensions', () => openSide('extensions'), { id: 'manage-extensions' })];
 }
-function helpMenu() { return [act('Keyboard shortcuts', () => openSettings('keys')), act('Commands', openPalette, { keys: keysIn('palette') }), act('Settings', () => openSettings(), { keys: keysIn('settings') }), '-', act(`About LaTeXic ${__VERSION__}`, () => openSettings('about'))]; }
+const feedback = (kind) => sendFeedback({ kind, about: () => [`LaTeXic ${__VERSION__}, ${disk.desktop ? 'desktop app' : 'browser version'}`, navigator.userAgent, `Language ${navigator.language}, window ${innerWidth} x ${innerHeight}, ${isDark() ? 'dark' : 'light'} theme`].join('\n') }).catch(fail);
+function helpMenu() { return [act('Keyboard shortcuts', () => openSettings('keys')), act('Commands', openPalette, { keys: keysIn('palette') }), act('Settings', () => openSettings(), { keys: keysIn('settings') }), '-', act('Submit feedback', () => feedback('feedback')), act('Report a bug', () => feedback('bug')), '-', act(`About LaTeXic ${__VERSION__}`, () => openSettings('about'))]; }
 
 const showTime = () => dialog({ title: 'Time worked', ok: 'Close', cancel: false, body: [timeCard(timer.times()), h('div.cite-actions', {}, h('button', { type: 'button', id: 'timer-pause', onclick: (e) => { timer.toggle(); e.target.textContent = timer.paused ? 'Go on' : 'Pause'; } }, timer.paused ? 'Go on' : 'Pause'), h('button.quiet', { type: 'button', onclick: async (e) => { const box = e.target.closest('dialog'); if (await confirmDialog('Start counting from zero?', 'The time worked on this project so far is forgotten.', 'Start again')) { timer.reset(); box.dispatchEvent(new Event('cancel')); } } }, 'Start from zero'))] });
 
@@ -928,7 +1010,7 @@ let notebooks = null;
 let notebooksLoading = null;
 const changedBooks = new Set();
 const loadNotebooks = () => (notebooksLoading ??= import('./notebook.js').then((m) => { notebooks = m.createNotebooks({ parent: notebookHost, host: {
-  project: () => project?.id ?? null, canRun: () => hasPrograms, allowed: allowPrograms, beforeRun: saveAll,
+  project: () => project?.id ?? null, canRun: () => hasPrograms, allowed: () => allowPrograms(), beforeRun: saveAll,
   image: (src) => { if (/^https?:/i.test(src)) return null; const p = safePath(`${path.slice(0, path.lastIndexOf('/') + 1)}${decodeURI(src)}`); return p && project.files[p] && isImage(p) ? URL.createObjectURL(new Blob([project.files[p]], { type: imageType(p) })) : null; },
   changed: (name) => { changedBooks.add(name); soon(); },
 } }); }));
@@ -1022,6 +1104,8 @@ const saveProject = async (p) => {
   const mine = revision;
   const kept = await projects.save(p);
   written = mine;
+  // An experiment that is off, see docs/ARCHITECTURE.md. It never holds up saving.
+  if (prefs.mergeExperiment) { const files = { ...p.files }; import('./crdt/recorder.js').then((m) => m.recordFiles(p.id, files)).catch((e) => console.warn(`Merging experiment: ${e.message}`)); }
   if (!kept.length) return;
   toast(`Another program changed the same file. Its version was kept as ${kept.join(', ')}.`, 'error');
   await takeChanges();
@@ -1120,8 +1204,9 @@ async function openHistory(first) {
     if (!r) return;
     if (r.action === 'copy') {
       const name = `${project.name} (${r.label})`;
+      const kind = project.engine;
       closeProject();
-      await openProject(newProject(name, { ...r.files }, r.main));
+      await openProject({ ...newProject(name, { ...r.files }, r.main), engine: kind });
       return;
     }
     // What is there now stays in the history, so restoring can itself be undone.
@@ -1159,7 +1244,6 @@ function touched() {
 const tellChange = debounce(() => extensions.emit('change', { path }, 'read'), 400);
 function write(text) {
   typed++;
-  queueMicrotask(() => { if (project) noteSection(); });
   noteChange(path);
   project.files[path] = encode(text);
   drawOutlineSoon();
@@ -1226,7 +1310,7 @@ function foldIn(kind, key, on) {
   mine[kind] = (Array.isArray(key) ? (on ? key : []) : on ? [...new Set([...(mine[kind] ?? []), key])] : (mine[kind] ?? []).filter((k) => k !== key));
   localStorage.setItem('latexic-folds', JSON.stringify(all));
 }
-const fileItems = (n) => [act('Open', () => openFile(n)), act('Rename, move or delete', () => fileOptions(n)), ...(isTex(n) && n !== project.main ? [act('Make this the main document', () => { project.main = n; touched(); drawFiles(); }), act('Include it in the document', () => includeFile(n))] : []), act('Copy the name', () => navigator.clipboard.writeText(relativeToMain(n, project.main)))];
+const fileItems = (n) => [act('Open', () => openFile(n)), act('Rename, move or delete', () => fileOptions(n)), ...(isDocument(n) && n !== project.main ? [act('Make this the main document', () => { makeMain(n); touched(); drawFiles(); })] : []), ...(isTex(n) && n !== project.main && !isTypst(project.main ?? '') ? [act('Include it in the document', () => includeFile(n))] : []), act('Copy the name', () => navigator.clipboard.writeText(relativeToMain(n, project.main)))];
 
 const nameProblem = (n, current) => (!safePath(n) ? 'Use a name without special characters such as : * ? " < > |' : n !== current && project.files[n] ? 'A file with this name already exists.' : '');
 
@@ -1235,7 +1319,7 @@ async function fileOptions(n) {
     title: n, ok: 'Apply',
     fields: [
       { name: 'path', label: 'Name (use / for folders)', value: n },
-      ...(isTex(n) && n !== project.main ? [{ name: 'main', label: 'Compile this file as the main document', type: 'checkbox' }] : []),
+      ...(isDocument(n) && n !== project.main ? [{ name: 'main', label: 'Compile this file as the main document', type: 'checkbox' }] : []),
       { name: 'remove', label: 'Delete this file', type: 'checkbox' },
     ],
     check: (v) => (v.remove ? (n === project.main ? 'This is the main document. Choose another main document first.' : '') : nameProblem(v.path, n)),
@@ -1391,9 +1475,12 @@ async function upload(files, { insert = false, ask = true, pos, caption = '' } =
 
 const texts = new WeakMap();
 const textOf = (p) => { const bytes = project.files[p]; if (!bytes) return null; if (!texts.has(bytes)) texts.set(bytes, decode(bytes)); return texts.get(bytes); };
+/** The headings of one Typst file. */
+const typstOutline = (file) => (textOf(file) ?? '').split(/\r\n|\r|\n/).flatMap((s, i) => { const m = /^(={1,6})\s+(.+?)\s*(?:<[\w:.-]+>)?\s*$/.exec(s); return m ? [{ kind: 'section', level: m[1].length - 1, title: m[2], line: i + 1, file }] : []; });
 /** The headings of the document, or of the open file when it is not part of it. */
 function headings() {
   if (!project) return [];
+  if (isTypst(path ?? '') || isTypst(project.main ?? '')) return typstOutline(isTypst(path ?? '') ? path : project.main);
   const all = project.main ? documentOutline(textOf, project.main) : [];
   if (all.some((o) => o.file === path) || !path || !isTex(path) || path === project.main) return all;
   const own = outline(textOf(path) ?? '').map((o) => ({ ...o, file: path }));
@@ -1533,7 +1620,7 @@ function showGenerated() {
 function layout() {
   const kind = project ? editing() : 'code';
   const { pdfSide } = prefs;
-  const document_ = !project || !!project.main || Object.keys(project.files).some(isTex);
+  const document_ = !project || !!project.main || Object.keys(project.files).some(isDocument);
   const quiet = isQuiet(); // only the text
   const view = document_ && !quiet ? prefs.view : 'editor'; // without a document there is no PDF to show
   modeCode.parentElement.hidden = compileButton.hidden = !document_;
@@ -1578,10 +1665,17 @@ let typed = 0; // counts what the person changed, so that what a task changes do
 let afterFor = -1;
 let unsaved = new Set(); // names of files that tasks have not been told about
 const tellTasks = debounce(() => { const names = [...unsaved]; unsaved = new Set(); if (project && names.length) saving.then(() => tasks.fire('save', names)).catch(fail); }, 1500);
+const typstHere = () => prefs.typstHere && !disk.desktop && isTypst(project.main);
 async function compile(asked = true) {
   commit();
   autoCompile.cancel();
-  if (!project.main) { if (Object.keys(project.files).some(isTex)) toast('Choose a main document first, from the options next to a .tex file.', 'error'); return; }
+  if (!project.main) { if (Object.keys(project.files).some(isDocument)) toast('Choose a main document first, from the options next to a file.', 'error'); return; }
+  // Its documents can hold programs, so it asks first, and never by itself.
+  if (ENGINES[project.engine]?.runsCode && !project.trusted) {
+    const { name } = ENGINES[project.engine];
+    if (!asked) { status.className = 'status'; status.textContent = `Press Compile to use ${name}`; return; }
+    if (!(await allowPrograms([`Compile with ${name}:`, `${name} runs programs that are written inside a document, and they can read your files. Only allow this if the document is yours or you trust where it came from.`, 'Allow and compile']))) return;
+  }
   const mine = ++turn;
   compiled = revision;
   again = false;
@@ -1604,7 +1698,7 @@ async function compile(asked = true) {
   let message = 'Compiling';
   const say = () => { status.textContent = [percent ? `${percent}%` : null, progress.doing || message].filter(Boolean).join('  '); };
   try {
-    const r = await compileProject(project, {
+    const r = await (typstHere() ? compileHere : compileProject)(project, {
       minutes: prefs.limit,
       onProgress(m, p) { if (mine !== turn) return; message = m; progress.say(m, p); if (p !== undefined) { percent = p; work.style.setProperty('--progress', `${p}%`); } say(); },
       // The first time there is no PDF to look at, so what is being made is shown instead.
@@ -1615,7 +1709,6 @@ async function compile(asked = true) {
     problems = r.problems;
     const errors = problems.filter((p) => p.severity === 'error').length;
     const counts = countOf(problems.filter(wanted));
-    lastState = { errors: counts.error, citations: counts.citation, warnings: counts.warning };
     noteProject(project);
     const left = inWords(counts, ['citation', 'warning']);
     const time = r.seconds < 0.2 ? 'Compiled' : `Compiled in ${r.seconds.toFixed(1)} s`;
@@ -1663,16 +1756,37 @@ const keepPdf = debounce(async () => {
 /** Keeps how long the document is now, for the start screen. */
 function noteProject(p) {
   const sources = Object.keys(p.files).filter(isTex).map((n) => decode(p.files[n]));
-  noteWork(p.id, { name: p.name, words: wordsOf(countParts(sources)), pages: p === project ? pageCount : 0, sections: sectionsDone(sources), section: lastSection.get(p.id), state: p === project ? lastState : null });
+  const about = aboutOf(p);
+  noteWork(p.id, { name: p.name, words: wordsOf(countParts(sources)), pages: p === project ? pageCount : 0, about: { text: about.text, topics: about.topics } });
+  keepLogo(p, about.logo).catch((e) => console.warn('Logo:', e.message));
 }
-let lastState = null; // what the last compile of the open project found
-const lastSection = new Map(); // project -> { title, file }
-/** Remembers in which section something was changed. */
-function noteSection() {
-  if (!isTex(path)) return;
-  const line = editing() === 'code' ? code.line() : null;
-  const title = line === null ? visual?.heading() : outline(decode(project.files[path])).filter((o) => o.line <= line).at(-1)?.title;
-  if (title) lastSection.set(project.id, { title: readable(title), file: path });
+const logos = new Map(); // project -> what its logo was made from
+/** Keeps a small copy of the project's logo for the start screen. */
+async function keepLogo(p, name) {
+  const bytes = name ? p.files[name] : null;
+  if (logos.has(p.id) && logos.get(p.id) === bytes) return;
+  logos.set(p.id, bytes);
+  if (!bytes) { await store.saveThumb(`logo:${p.id}`, null); return; }
+  const url = URL.createObjectURL(new Blob([bytes], { type: imageType(name) }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const [w, h2] = [img.naturalWidth || 200, img.naturalHeight || 200];
+    const k = Math.min(1, 200 / Math.max(w, h2));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h2 * k)) });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    await store.saveThumb(`logo:${p.id}`, await new Promise((r) => { canvas.toBlob(r); }));
+  } finally { URL.revokeObjectURL(url); }
+}
+/** The description and topics of a project, as they show on the first screen. */
+async function editAbout(p) {
+  if (project?.id === p.id) { commit(); noteProject(project); }
+  const mine = allTimes()[p.id] ?? {};
+  const r = await dialog({ title: `About ${p.name}`, message: 'Shown with the project on the first screen. Leave a field empty to use what the project says itself: its README or title, and its keywords. A picture called "logo" in the project shows as its logo.', ok: 'Save', fields: [
+    { name: 'text', label: 'Description', type: 'textarea', rows: 3, value: mine.own?.text ?? '', hint: mine.about?.text ? `From the project: ${mine.about.text}` : undefined },
+    { name: 'topics', label: 'Topics, with commas', value: (mine.own?.topics ?? []).join(', '), placeholder: (mine.about?.topics ?? []).join(', ') }] });
+  if (r) setAbout(p.id, { text: r.text.trim().slice(0, 400), topics: [...new Set(r.topics.split(',').map((t) => t.trim()).filter(Boolean))].slice(0, 8) });
 }
 const countParts = (sources) => sources.map(wordParts).reduce((a, b) => { for (const k of Object.keys(b)) a[k] = (a[k] ?? 0) + b[k]; return a; }, {});
 const wordsOf = (parts) => (parts.manuscript ?? 0) + (prefs.wordCount === 'all' ? parts.captions + parts.tables + parts.bibliography || 0 : 0);
@@ -1765,6 +1879,7 @@ function goto(p, mark = false) {
 
 /* ---------- running programs ---------- */
 
+findEngines();
 getJson('features').then((f) => { canRun = f.code; hasPrograms = !!f.programs; if (hasPrograms) side.add('run', { title: 'Run', body: programs.body, toggled: (on) => { if (on && project) saveAll().then(programs.read).catch(fail); } }); hasTerminal = !!f.terminal; if (hasTerminal) bottom.add('terminal', { title: 'Terminal', content: terminal.panel, head: terminal.head, toggled: (on) => { if (on) terminal.shown(); } }); layout(); }, () => {});
 let job = null;
 
@@ -1817,8 +1932,13 @@ const firstFile = (files) => Object.keys(files).sort((a, b) => a.split('/').leng
 const rank = (n) => { const i = [/\.ipynb$/i, /(^|\/)(main|app|index)\.\w+$/i, /(^|\/)readme/i, /\.(py|js|ts|rs|go|java|c|cpp)$/i, /\.(png|jpe?g|lock)$|^\./i].findIndex((re) => re.test(n)); return i < 0 ? 3.5 : i; };
 
 
+const tabStates = new WeakMap(); // how a project was left: its file, cursors and undo history
 async function openProject(p) {
+  if (project && project !== p) leave();
+  going++;
   project = p;
+  const tab = projectTabs.opened(p);
+  const before = tabStates.get(tab);
   prefs.last = p.id;
   if (prefs.openIn !== 'last') prefs.mode = prefs.openIn;
   savePrefs();
@@ -1828,14 +1948,13 @@ async function openProject(p) {
   sync = null;
   path = null;
   problems = [];
-  lastState = null;
   extensionProblems.clear();
   trail.back = [];
   trail.next = [];
-  code.forget();
+  code.forget(undefined, before?.code);
   nameInput.value = p.name;
   document.title = `${p.name} - LaTeXic`;
-  start.hidden = true;
+  start.hidden = homeBar.hidden = true;
   work.hidden = false;
   pdfEmpty.hidden = false;
   pageCount = 0;
@@ -1848,7 +1967,8 @@ async function openProject(p) {
   status.textContent = pageLabel.textContent = zoomLabel.textContent = '';
   showTab('editor');
   layout();
-  openFile(p.main ?? firstFile(p.files));
+  openFile(before && p.files[before.path] ? before.path : p.main ?? firstFile(p.files));
+  if (before?.top) requestAnimationFrame(() => { if (project === p) visualHost.scrollTop = before.top; });
   timer.draw();
   extensions.emit('project', { name: p.name }, 'read');
   projects.list().then((l) => { known = l; if (project === p) drawSpace(); }, () => {});
@@ -1868,13 +1988,21 @@ async function openProject(p) {
   if (hasTerminal) tasks.open(p.id).catch(fail);
 }
 
+/** Goes home. The project keeps its tab. */
 function closeProject() {
+  going++;
   leave();
-  document.title = 'LaTeXic';
+  projectTabs.home();
+  showStart('LaTeXic');
+}
+function showStart(title) {
+  document.title = title;
   work.hidden = true;
-  start.hidden = false;
+  start.hidden = homeBar.hidden = false;
+  mottoLine.hidden = projectTabs.place === 'new';
   mottoLine.textContent = motto();
-  setTimeout(drawRecent, 100);
+  if (projectTabs.place === 'new') showPage('templates', false); else if (known.length) showPage(chosenPage.home ?? 'overview', false);
+  setTimeout(() => drawRecent().catch(fail), 100);
 }
 /** Puts the open project away. */
 function leave() {
@@ -1884,6 +2012,7 @@ function leave() {
   if (job) stopJob(job);
   runPanel.hidden = true;
   commit();
+  if (projectTabs.front) tabStates.set(projectTabs.front, { path, code: code.states(), top: visualHost.scrollTop });
   autoVersion();
   persist.flush();
   keepPdf.flush();
@@ -1926,7 +2055,7 @@ function openPalette() {
     showPalette([
       ...openItems().map((o) => ({ group: 'Commands', label: `Open: ${o.label}`, run: o.run })), { group: 'Commands', label: 'Settings', run: () => openSettings() }, ...(canInstall() ? [{ group: 'Commands', label: 'Install app', run: () => install().catch(fail) }] : []), ...themes,
       ...TEMPLATES.map((t) => ({ group: 'New project', label: t.name, detail: t.about, run: () => createFrom(t) })),
-    ], projects.list().then((list) => list.map((p) => ({ group: 'Projects', label: p.name, detail: new Date(p.updated).toLocaleDateString([], { dateStyle: 'medium' }), run: () => projects.load(p.id).then(openProject).catch(fail) }))));
+    ], projects.list().then((list) => list.map((p) => ({ group: 'Projects', label: p.name, detail: new Date(p.updated).toLocaleDateString([], { dateStyle: 'medium' }), run: () => switchTo(p.id).catch(fail) }))));
     return;
   }
   commit();
@@ -1940,12 +2069,14 @@ function openPalette() {
 
 let escaped = 0;
 /** What each shortcut does. `anywhere`: without a project too. `terminal`: also while typing in the terminal. `not`: when it does not apply. */
+const ownKeys = (e) => prefs.keys !== 'standard' && codeHost.contains(e.target); // Vim and Emacs have their own use for these
 const inText = (e) => isMac && !!e.target.closest?.('input, textarea, [contenteditable]'); // Option and an arrow go one word further there
 const DOES = {
   compile: { run: () => (runTools.hidden ? compile() : run()), not: () => editing() === 'notebook' }, // the cell runs
   save: { run: () => { saveNow(); if (prefs.compileOnSave && compiled !== revision) compile(); } },
   palette: { run: openPalette, anywhere: true, not: (e) => prefs.keys === 'emacs' && codeHost.contains(e.target) }, settings: { run: () => openSettings(), anywhere: true },
-  dashboard: { run: closeProject, terminal: true }, newFile: { run: addFile }, search: { run: () => openSide('search') }, problems: { run: toggleProblems },
+  dashboard: { run: closeProject, terminal: true },
+  newTab: { run: () => projectTabs.add(), anywhere: true, not: ownKeys }, closeTab: { run: () => projectTabs.close(), anywhere: true, not: ownKeys }, nextTab: { run: () => projectTabs.step(1), anywhere: true, terminal: true }, previousTab: { run: () => projectTabs.step(-1), anywhere: true, terminal: true }, newFile: { run: addFile }, search: { run: () => openSide('search') }, problems: { run: toggleProblems },
   files: { run: () => { if (isQuiet()) focusMode(); else { prefs.side = !prefs.side; savePrefs(); layout(); } } }, panel: { run: () => bottom.set(!bottom.open) }, terminal: { run: toggleTerminal, terminal: true, not: () => !hasTerminal },
   back: { run: () => travel(-1), not: inText }, forward: { run: () => travel(1), not: inText }, nextProblem: { run: () => nextProblem(1) }, previousProblem: { run: () => nextProblem(-1) },
   fullScreen: { run: fullScreen, anywhere: true, not: () => !disk.desktop }, mode: { run: () => setMode(prefs.mode === 'code' ? 'visual' : 'code') }, focus: { run: focusMode }, pageColours: { run: () => showMenu(document.querySelector('.visual-tools [data-tool=page]') ?? { x: innerWidth / 2, y: 80 }, pageMenu()), not: () => editing() !== 'visual' },

@@ -7,8 +7,9 @@ export function decode(bytes) {
 }
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
-const TEXT = /\.(tex|bib|sty|cls|bst|bbx|cbx|txt|md|csv|tsv|dat|tikz|ltx|def|cfg|py|m|r|c|cc|cpp|h|java|js|mjs|cjs|go|json|xml|yaml|yml|bbl|log|gitignore|ipynb|ts|tsx|jsx|vue|css|html|rs|rb|jl|php|sh|ps1|sql|toml|ini|env|cs|kt|lock|dockerfile)$|(^|\/)(Dockerfile|Makefile|LICENSE)$/i;
+const TEXT = /\.(tex|typ|bib|sty|cls|bst|bbx|cbx|txt|md|csv|tsv|dat|tikz|ltx|def|cfg|py|m|r|c|cc|cpp|h|java|js|mjs|cjs|go|json|xml|yaml|yml|bbl|log|gitignore|ipynb|ts|tsx|jsx|vue|css|html|rs|rb|jl|php|sh|ps1|sql|toml|ini|env|cs|kt|lock|dockerfile)$|(^|\/)(Dockerfile|Makefile|LICENSE)$/i;
 export const isImage = (p) => IMAGE.test(p);
+export const isTypst = (p) => /\.typ$/i.test(p);
 export const isTex = (p) => /\.(tex|ltx)$/i.test(p);
 export const isText = (p, bytes) => TEXT.test(p) || (!IMAGE.test(p) && !/\.(pdf|eps|ps|zip|ttf|otf|docx?|xlsx?)$/i.test(p) && bytes.length < 1e6 && !bytes.subarray(0, 4000).includes(0));
 export const imageType = (p) => ({ svg: 'image/svg+xml', jpg: 'image/jpeg' })[p.split('.').pop().toLowerCase()] ?? `image/${p.split('.').pop().toLowerCase()}`;
@@ -25,7 +26,10 @@ export function detectMain(files) {
       - (/template|sample|example|supp|appendix|response|cover/.test(name) ? 4 : 0);
   };
   const ranked = Object.keys(files).filter(isTex).map((p) => [score(p), p]).filter(([s]) => s >= 0).sort((a, b) => b[0] - a[0] || a[1].localeCompare(b[1]));
-  return ranked[0]?.[1] ?? null;
+  if (ranked.length) return ranked[0][1];
+  // Without a LaTeX document, a Typst one: main.typ, or the first that is not deep inside.
+  const typst = Object.keys(files).filter(isTypst).sort((a, b) => a.split('/').length - b.split('/').length || Number(/(^|\/)main\.typ$/i.test(b)) - Number(/(^|\/)main\.typ$/i.test(a)) || a.localeCompare(b));
+  return typst[0] ?? null;
 }
 
 export function newProject(name, files, main = detectMain(files)) {

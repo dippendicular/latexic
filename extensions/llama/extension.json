@@ -3,8 +3,23 @@
   "name": "Llama",
   "version": "1.0.0",
   "description": "Chat with Llama and other open models that run on this computer, with Ollama. Nothing leaves the computer.",
-  "permissions": ["ai", "read", "write", "link", "terminal"],
-  "lib": ["chat"],
+  "category": "ai",
+  "keywords": [
+    "ollama",
+    "local",
+    "offline",
+    "chat"
+  ],
+  "permissions": [
+    "ai",
+    "read",
+    "write",
+    "link",
+    "terminal"
+  ],
+  "lib": [
+    "chat"
+  ],
   "desktop": true,
   "icon": "icon.svg",
   "place": "side"

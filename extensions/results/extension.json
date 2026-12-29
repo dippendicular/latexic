@@ -1,0 +1,14 @@
+{
+  "id": "results",
+  "name": "LaTeXic Results",
+  "version": "1.0.0",
+  "api": "1.2",
+  "description": "Puts the numbers of your experiments into the text and into tables, and tells when they are out of date.",
+  "category": "data",
+  "keywords": ["experiments", "metrics", "json", "csv", "table", "accuracy", "numbers"],
+  "permissions": ["read", "write"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "doc", "numbers"]
+}

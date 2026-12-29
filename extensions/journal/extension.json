@@ -1,0 +1,14 @@
+{
+  "id": "journal",
+  "name": "Journal compliance checker",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Checks your paper against the limits and sections that your journal asks for.",
+  "category": "writing",
+  "keywords": ["submission", "word limit", "guidelines", "anonymous"],
+  "permissions": ["read"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "doc", "plain"]
+}

@@ -4,18 +4,18 @@ import net from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
+import { createAiSwitch } from './settings.mjs';
 
 const INPUT = new Set(['click', 'type_text', 'press_key', 'scroll']);
 
 export function createControl({ getWindow, script }) {
-  const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+  const allowed = createAiSwitch({ file: path.join(app.getPath('userData'), 'ai-control.json'), old: path.join(app.getPath('userData'), 'settings.json') });
   const infoFile = path.join(app.getPath('userData'), 'control.json');
   const sockets = new Map();
   let server = null;
   let token = null;
-  let on = false;
-  try { on = JSON.parse(readFileSync(settingsFile, 'utf8')).aiControl === true; } catch { /* First start. */ }
+  let on = allowed.get();
 
   const page = (code) => { const w = getWindow(); if (!w) throw new Error('The Latexic window is closed.'); return w.webContents.executeJavaScript(code); };
   const inPage = (method, params) => page(`window.latexicControl.call(${JSON.stringify(method)}, ${JSON.stringify(params ?? {})})`).then((r) => { if (r?.error) throw new Error(r.error); return r?.result; });
@@ -102,10 +102,8 @@ export function createControl({ getWindow, script }) {
     }),
     set(value) {
       if (value === on) return;
+      allowed.set(value);
       on = value;
-      let settings = {};
-      try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { /* No settings yet. */ }
-      writeFileSync(settingsFile, JSON.stringify({ ...settings, aiControl: on }));
       if (on) start(); else stop();
     },
   };

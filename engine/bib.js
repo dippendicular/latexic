@@ -1,6 +1,11 @@
 // Reading .bib files and checking citations. No DOM here, so it can be tested on its own.
 
-const CITE = /\\(?:[a-z]*cite[a-z]*)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^{}]*)\}/gi;
+const CITE = /\\([a-z]*cite[a-z]*)\*?/gi;
+const NOT_CITES = /^(?:(?:set)?cite(?:style|text|reset|setup)|bibcite|(?:new|renew|provide|declare)\w*cite\w*|defcitealias|citetrackerfalse|citetrackertrue)$/i;
+const SPACE = '[ \\t]*(?:\\n[ \\t]*)?'; // an empty line ends a command
+const NOTES = new RegExp(`${SPACE}(?:\\[[^\\[\\]]*(?:\\[[^\\]]*\\][^\\[\\]]*)*\\]${SPACE}){0,2}`, 'y');
+const BRACES = /\{([^{}]*)\}/y;
+const ROUND = new RegExp(`(?:${SPACE}\\([^()]*\\)){0,2}`, 'y');
 const lineAt = (s, i) => s.slice(0, i).split('\n').length;
 
 /** Parses BibTeX into entries: { type, key, fields, start, end, bodyStart, line }. */
@@ -77,13 +82,31 @@ function readValue(s, i, strings) {
 export function findCites(source) {
   const live = source.replace(/(^|[^\\])%.*$/gm, (c, a) => a + ' '.repeat(c.length - a.length));
   const out = [];
+  const read = (re, i) => { re.lastIndex = i; return re.exec(live); };
   for (const m of live.matchAll(CITE)) {
-    let at = m.index + m[0].length - 1 - m[1].length;
-    for (const part of m[1].split(',')) {
-      const key = part.trim();
-      const start = at + part.indexOf(key);
-      if (key && key !== '*') out.push({ key, start, end: start + key.length, line: lineAt(live, start), from: m.index, to: m.index + m[0].length });
-      at += part.length + 1;
+    if (NOT_CITES.test(m[1])) continue;
+    // biblatex: \autocites(all)[see][3]{a}[4]{b} has any number of parts, and \volcite{2}[3]{a} begins with a volume.
+    const many = /cites$/i.test(m[1]);
+    const volume = /volcites?$/i.test(m[1]);
+    let i = m.index + m[0].length;
+    if (many) i += read(ROUND, i)[0].length;
+    const keys = [];
+    do {
+      let next = i + read(NOTES, i)[0].length;
+      let group = read(BRACES, next);
+      if (group && volume) { next += group[0].length; next += read(NOTES, next)[0].length; group = read(BRACES, next); }
+      if (!group) break;
+      keys.push([next + 1, group[1]]);
+      i = next + group[0].length;
+    } while (many);
+    for (const [from, list] of keys) {
+      let at = from;
+      for (const part of list.split(',')) {
+        const key = part.trim();
+        const start = at + part.indexOf(key);
+        if (key && key !== '*') out.push({ key, start, end: start + key.length, line: lineAt(live, start), from: m.index, to: i });
+        at += part.length + 1;
+      }
     }
   }
   return out;
@@ -148,20 +171,91 @@ export function checkEntry(entry, thisYear = new Date().getFullYear()) {
   return out;
 }
 
-const surname = (author) => { const first = (author ?? '').split(/\s+and\s+/i)[0].trim(); return plain(first.includes(',') ? first.split(',')[0] : first.replace(/^\{(.*)\}$/, '$1').split(/\s+/).pop()); };
+/** Splits where `at` matches outside braces. */
+function splitOutside(s, at) {
+  const out = [''];
+  let depth = 0;
+  for (let i = 0; i < s.length;) {
+    const m = depth ? null : at.exec(s.slice(i));
+    if (m) { out.push(''); i += m[0].length; continue; }
+    if (s[i] === '\\') { out[out.length - 1] += s.slice(i, i + 2); i += 2; continue; }
+    depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
+    out[out.length - 1] += s[i++];
+  }
+  return out;
+}
+const SUFFIX = /^(?:jr|sr|ii|iii|iv)$/;
+const person = (family, given, shown) => ({ family: plain(family).split(' ').filter((w, i) => !i || !SUFFIX.test(w)), given: plain(given).split(' ').filter((w) => w && !SUFFIX.test(w)), shown: shown.replace(/[{}]/g, '').trim() });
+/** The people in an author field: { people: [{ family, given, shown }], more } where `more` tells that it ends with "and others". */
+export function readAuthors(field) {
+  const names = splitOutside((field ?? '').replace(/\s+/g, ' ').trim(), /^ and (?=\S)/i).map((s) => s.trim()).filter(Boolean);
+  const more = names.some((n) => /^(?:others|et al\.?)$/i.test(n)) || /\bet al\b/i.test(names.at(-1) ?? '');
+  const people = names.filter((n) => !/^(?:others|et al\.?)$/i.test(n)).map((n) => n.replace(/,?\s*\bet al\b\.?$/i, '')).map((n) => {
+    const parts = splitOutside(n, /^\s*,\s*/);
+    if (parts.length > 1) return person(parts[0], parts.at(-1), n);
+    const list = splitOutside(n, /^[ ~]+/).filter(Boolean);
+    while (list.length > 1 && SUFFIX.test(plain(list.at(-1)))) list.pop();
+    // "Ludwig van Beethoven": a word in small letters begins the family name.
+    const von = list.findIndex((w, i) => i && i < list.length - 1 && /^\p{Ll}/u.test(w));
+    const at = von > 0 ? von : list.length - 1;
+    return person(list.slice(at).join(' '), list.slice(0, at).join(' '), n);
+  });
+  return { people, more };
+}
+const surname = (author) => readAuthors(author).people[0]?.family.join(' ') ?? '';
 
-/** Compares an entry with a published record { title, authors: [family names], years, doi }. */
+// "Müller" is also written "Mueller".
+const fold = (w) => w.replace(/([aou])e/g, '$1');
+const within = (few, many) => few.length > 0 && few.every((w) => many.some((x) => x === w || fold(x) === fold(w)));
+const sameFamily = (a, b) => a.family.join('') === b.family.join('') || within(a.family, b.family) || within(b.family, a.family);
+/** Whether two given names can be of one person: "D. E." and "Donald" can, "Peter" and "Donald" cannot. */
+const sameGiven = (a, b) => {
+  if (!a.given.length || !b.given.length) return true;
+  const fits = (x, y) => (x.length < y.length ? y.startsWith(x) : x.startsWith(y));
+  // Somebody may be known by a second name, and initials are also written without a space: "DE Knuth".
+  return a.given.some((x) => b.given.some((y) => fits(x, y))) || [[a, b], [b, a]].some(([x, y]) => x.given[0].length <= 3 && x.given[0] === y.given.map((w) => w[0]).join('').slice(0, x.given[0].length));
+};
+/** Some sources, and some people, put the family name first. */
+const swapped = (a, b) => within(a.family, b.given) && within(b.family, a.given);
+const named = (list) => (list.length > 6 ? `${list.slice(0, 5).join(', ')} and ${list.length - 5} more` : list.join(', '));
+
+/** Compares every author, because an entry that was made up often has the right first one. */
+function compareAuthors(field, published) {
+  const { people: mine, more } = readAuthors(field);
+  if (!mine.length || !published.length) return [];
+  const free = new Set(published.keys());
+  const place = mine.map(() => -1);
+  const other = new Set(); // same family name, but another given name
+  for (const [same, wrong] of [[(a, b) => sameFamily(a, b) && sameGiven(a, b), false], [swapped, false], [sameFamily, true]]) {
+    mine.forEach((a, i) => {
+      if (place[i] >= 0) return;
+      const at = [...free].find((k) => same(a, published[k]));
+      if (at === undefined) return;
+      place[i] = at;
+      free.delete(at);
+      if (wrong) other.add(i);
+    });
+  }
+  const out = [];
+  const strangers = mine.filter((_, i) => place[i] < 0).map((a) => a.shown);
+  const theirs = named(published.map((p) => p.shown));
+  if (strangers.length) out.push({ level: 'bad', text: `Not among the published authors: ${named(strangers)}. The published ${published.length === 1 ? 'author is' : 'authors are'} ${theirs}.` });
+  for (const i of other) out.push({ level: 'bad', text: `The entry has ${mine[i].shown}, but the published author is ${published[place[i]].shown}.` });
+  const left = [...free].map((k) => published[k].shown);
+  if (left.length && !more && !strangers.length) out.push({ level: 'warn', text: `${left.length === 1 ? 'An author is' : `${left.length} authors are`} missing: ${named(left)}.` });
+  const order = place.filter((k) => k >= 0);
+  if (order.some((k, i) => i && k < order[i - 1]) || (more && !strangers.length && order.some((k, i) => k !== i))) out.push({ level: 'warn', text: `The authors are in a different order. Published: ${theirs}.` });
+  if (!out.length) out.push({ level: 'ok', text: left.length ? `The ${mine.length === 1 ? 'author' : `${mine.length} authors`} named here match. ${left.length} more ${left.length === 1 ? 'is' : 'are'} published.` : mine.length === 1 ? 'The author matches.' : `All ${mine.length} authors match.` });
+  return out;
+}
+
+/** Compares an entry with a published record { titles, authors: [{ family, given, shown }], years, doi }. */
 export function compareRecord(entry, record) {
   const f = entry.fields;
   const out = [];
   const alike = Math.max(...record.titles.map((t) => similarity(f.title ?? '', t)), 0);
   if (f.title) out.push(alike > 0.85 ? { level: 'ok', text: 'The title matches.' } : { level: alike > 0.55 ? 'warn' : 'bad', text: `The published title is "${record.titles[0]}".` });
-  const mine = surname(f.author);
-  if (mine && record.authors.length) {
-    const theirs = plain(record.authors[0]);
-    out.push(theirs.includes(mine) || mine.includes(theirs) ? { level: 'ok', text: 'The first author matches.' }
-      : record.authors.some((a) => plain(a) === mine) ? { level: 'warn', text: `The authors are in a different order. The first is ${record.authors[0]}.` } : { level: 'bad', text: `The published first author is ${record.authors[0]}.` });
-  }
+  out.push(...compareAuthors(f.author, record.authors));
   const year = yearOf(f);
   // OpenAlex often gives the year of the preprint, so one year apart is not a mistake there.
   if (year && record.source === 'OpenAlex' && record.years.some((y) => Math.abs(y - year) === 1)) out.push({ level: 'ok', text: `The year is close: OpenAlex has ${record.years[0]}, which may be the preprint.` });
@@ -169,17 +263,17 @@ export function compareRecord(entry, record) {
   return out;
 }
 
-const fromCrossref = (w) => ({
-  doi: w.DOI, titles: (w.title ?? []).flatMap((t) => [t, ...(w.subtitle ?? []).map((s) => `${t}: ${s}`)]), authors: (w.author ?? []).map((a) => a.family ?? a.name).filter(Boolean),
+export const crossrefRecord = (w) => ({
+  doi: w.DOI, titles: (w.title ?? []).flatMap((t) => [t, ...(w.subtitle ?? []).map((s) => `${t}: ${s}`)]), authors: (w.author ?? []).filter((a) => a.family ?? a.name).map((a) => person(a.family ?? a.name, a.given ?? '', [a.given, a.family ?? a.name].filter(Boolean).join(' '))),
   years: ['issued', 'published-print', 'published-online', 'published'].map((k) => w[k]?.['date-parts']?.[0]?.[0]).filter(Boolean), source: 'Crossref',
 });
 const fromDatacite = (a) => ({
-  doi: a.doi, titles: (a.titles ?? []).map((t) => t.title), authors: (a.creators ?? []).map((c) => c.familyName ?? c.name?.split(',')[0]).filter(Boolean),
+  doi: a.doi, titles: (a.titles ?? []).map((t) => t.title), authors: (a.creators ?? []).filter((c) => c.familyName ?? c.name).map((c) => (c.familyName ? person(c.familyName, c.givenName ?? '', [c.givenName, c.familyName].filter(Boolean).join(' ')) : c.nameType === 'Organizational' ? person(c.name, '', c.name) : readAuthors(c.name).people[0])).filter(Boolean),
   years: [a.publicationYear, ...(a.dates ?? []).map((d) => +String(d.date).slice(0, 4))].filter(Boolean), source: 'DataCite',
 });
 
 const fromOpenAlex = (w) => ({
-  doi: w.doi?.replace(/^https:\/\/doi\.org\//, ''), titles: [w.display_name].filter(Boolean), authors: (w.authorships ?? []).map((a) => a.author?.display_name?.split(/\s+/).pop()).filter(Boolean),
+  doi: w.doi?.replace(/^https:\/\/doi\.org\//, ''), titles: [w.display_name].filter(Boolean), authors: (w.authorships ?? []).flatMap((a) => readAuthors(a.author?.display_name).people.slice(0, 1)),
   years: [w.publication_year].filter(Boolean), source: 'OpenAlex',
 });
 
@@ -200,15 +294,16 @@ export async function checkOnline(entry, get = fetch) {
     const path = doi.split('/').map(encodeURIComponent).join('/');
     let record = null;
     if (!/^10\.48550\//.test(doi)) record = (await ask(`https://api.crossref.org/works/${path}`))?.message;
-    if (record) record = fromCrossref(record);
+    if (record) record = crossrefRecord(record);
     else { const d = await ask(`https://api.datacite.org/dois/${path}`); record = d && fromDatacite(d.data.attributes); }
     if (!record) return { items: [{ level: 'bad', text: `The DOI ${doi} was not found in Crossref or DataCite. Check it for typing mistakes.` }] };
     return { items: [{ level: 'ok', text: `The DOI exists (${record.source}).` }, ...compareRecord(entry, record)] };
   }
   if (!f.title) return { items: [{ level: 'warn', text: 'There is no title or DOI to look up.' }] };
+  const [first] = readAuthors(f.author).people;
   const alike = (r) => Math.max(...r.titles.map((t) => similarity(f.title, t)));
-  const score = (r) => alike(r) + (r.authors.some((a) => plain(a) === surname(f.author)) ? 0.1 : 0) + (r.years.includes(+yearOf(f)) ? 0.05 : 0);
-  const crossref = async () => ((await ask(`https://api.crossref.org/works?${new URLSearchParams({ 'query.bibliographic': `${plain(f.title)} ${surname(f.author)} ${yearOf(f) ?? ''}`.trim(), rows: '5' })}`))?.message.items ?? []).map(fromCrossref);
+  const score = (r) => alike(r) + (first && r.authors.some((a) => sameFamily(a, first)) ? 0.1 : 0) + (r.years.includes(+yearOf(f)) ? 0.05 : 0);
+  const crossref = async () => ((await ask(`https://api.crossref.org/works?${new URLSearchParams({ 'query.bibliographic': `${plain(f.title)} ${surname(f.author)} ${yearOf(f) ?? ''}`.trim(), rows: '5' })}`))?.message.items ?? []).map(crossrefRecord);
   const openAlex = async () => ((await ask(`https://api.openalex.org/works?${new URLSearchParams({ filter: `title.search:${plain(f.title)}`, 'per-page': '5', select: 'display_name,publication_year,authorships,doi' })}`))?.results ?? []).map(fromOpenAlex);
   let failed = null;
   let answered = 0;
@@ -217,7 +312,7 @@ export async function checkOnline(entry, get = fetch) {
     let best;
     try { [best] = (await look()).filter((r) => r.titles.length).sort((a, b) => score(b) - score(a)); answered++; } catch (e) { failed = e; continue; }
     // A title alone is not enough when the first author is somebody else.
-    if (!best || alike(best) < 0.85 || (source === 'OpenAlex' && f.author && best.authors.length && !best.authors.some((a) => plain(a) === surname(f.author)))) continue;
+    if (!best || alike(best) < 0.85 || (source === 'OpenAlex' && f.author && best.authors.length && !best.authors.some((a) => first && sameFamily(a, first)))) continue;
     // An arXiv DOI names the preprint, not the published paper.
     return { items: [{ level: 'ok', text: `A matching publication was found in ${source}.` }, ...compareRecord(entry, best)], doi: best.doi && !/^10\.48550\//.test(best.doi) ? best.doi : undefined };
   }

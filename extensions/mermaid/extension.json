@@ -1,0 +1,14 @@
+{
+  "id": "mermaid",
+  "name": "Mermaid diagrams",
+  "version": "1.0.0",
+  "api": "1.1",
+  "description": "Draw flowcharts, sequence and other diagrams from a few lines of text and add them as figures.",
+  "category": "figures",
+  "keywords": ["flowchart", "sequence diagram", "gantt", "uml"],
+  "permissions": ["read", "write"],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side",
+  "lib": ["kit", "mermaid"]
+}

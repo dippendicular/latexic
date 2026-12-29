@@ -2,6 +2,12 @@
   "name": "latexic-engine",
   "version": "0.4.0",
   "description": "Headless LaTeX engine: compile to PDF, find errors and source lines, check citations. As a library, an HTTP service or a command.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dippendicular/latexic.git",
+    "directory": "engine"
+  },
   "type": "module",
   "main": "index.mjs",
   "types": "index.d.ts",

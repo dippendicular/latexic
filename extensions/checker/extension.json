@@ -3,6 +3,12 @@
   "name": "Code checker",
   "version": "1.0.0",
   "description": "Finds mistakes in the LaTeX that compile anyway, such as straight quotes, doubled words and labels nobody uses.",
+  "category": "writing",
+  "keywords": [
+    "lint",
+    "mistakes",
+    "typography"
+  ],
   "permissions": [
     "read",
     "write"
