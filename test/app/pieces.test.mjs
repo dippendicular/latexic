@@ -4,14 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { createImages } from '../../engine/images.mjs';
+import { createImages } from '../../engine/media/images.mjs';
 import { readMeta, writeMeta } from '../../engine/latex/preamble.js';
-import { documentOutline, outline } from '../../engine/outline.js';
-import { explain, fixAll } from '../../src/warnings.js';
-import { insertUnder } from '../../src/insert.js';
+import { documentOutline, outline } from '../../engine/project/outline.js';
+import { explain, fixAll } from '../../src/editor/warnings.js';
+import { insertUnder } from '../../src/editor/insert.js';
 
 globalThis.indexedDB ??= { open: () => ({}) }; // not used here, but opened when the module loads
-const { readManifest } = await import('../../src/extensions.js');
+const { readManifest } = await import('../../src/extensions/extensions.js');
 
 const paper = '\\documentclass{elsarticle}\n\\begin{document}\n\\begin{frontmatter}\n\\title{Old}\n\\author[a]{First}\n\\author{Second}\n\\end{frontmatter}\n\\section{One}\nText.\n\\input{parts/two}\n\\end{document}\n';
 

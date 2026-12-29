@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDetail, addPerson, readTitlePage, removeValue, setValue, validOrcid } from '../../engine/latex/titlepage.js';
 import { people, readable, shortNames } from '../../engine/latex/readable.js';
-import { readJson, setEntry } from '../../src/jsonc.js';
+import { readJson, setEntry } from '../../src/interface/jsonc.js';
 
 const ID = '0000-0002-1825-0097';
 const els = `\\documentclass[final]{elsarticle}\n\\begin{document}\n\\begin{frontmatter}\n\\title{T}\n\\author{Ann Lee}\n\\ead{ann@x.org}\n\\ead[url]{https://orcid.org/${ID}}\n\\author{Bo Ray}\n\n\\begin{abstract}A\\end{abstract}\n\\end{frontmatter}\n\\end{document}\n`;

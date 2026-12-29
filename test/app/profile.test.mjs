@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 globalThis.navigator ??= { platform: '' };
-const { FIELDS, readField, validProfile, initialsOf } = await import('../../src/profile.js');
+const { FIELDS, readField, validProfile, initialsOf } = await import('../../src/projects/profile.js');
 
 test('a profile takes an address or a name, and keeps the name', () => {
   const good = [['orcid', 'https://orcid.org/0000-0002-1825-0097', '0000-0002-1825-0097'], ['orcid', '0000000218250097', '0000-0002-1825-0097'], ['orcid', '0000-0002-1694-233x', '0000-0002-1694-233X'],

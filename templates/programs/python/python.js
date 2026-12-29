@@ -1,0 +1,1 @@
+export default { id: 'python', category: 'Code', name: 'Python program', about: 'One script and its packages', code: "def main():\n  print('Hello')\n\n\nif __name__ ==\n    '__main__':\n  main()", files: { 'main.py': 'def main():\n    print("Hello from Latexic")\n\n\nif __name__ == "__main__":\n    main()\n' } };

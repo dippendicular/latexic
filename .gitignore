@@ -3,9 +3,9 @@ dist/
 release/
 vendor/
 public/vendor/
-build/vendor/
+build/
 .agents/
-build/typst-fonts
+public/typst-fonts/
 __pycache__/
 *.egg-info/
 .dart_tool/

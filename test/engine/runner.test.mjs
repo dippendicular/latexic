@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRunner, toolFor } from '../../engine/runner.mjs';
+import { createRunner, toolFor } from '../../engine/programs/runner.mjs';
 
 const dataDir = path.join(os.tmpdir(), 'latexic-test-data');
 await mkdir(dataDir, { recursive: true });

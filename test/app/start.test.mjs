@@ -9,7 +9,7 @@ class Fake {
 }
 globalThis.document = { createElement: (t) => new Fake(t), createElementNS: (_n, t) => new Fake(t), body: new Fake('body'), documentElement: new Fake('html') };
 globalThis.innerHeight = 800;
-const { createSide } = await import('../../src/activity.js');
+const { createSide } = await import('../../src/interface/activity.js');
 const settled = () => new Promise((r) => { setTimeout(r, 5); });
 
 test('a side view that was left open is told so only after the program is complete', async () => {

@@ -14,5 +14,6 @@
 !cli
 !electron
 !extensions
-!build/icon.png
 public/vendor
+
+public/typst-fonts

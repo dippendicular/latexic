@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEntry, checkOnline, closestKey, compareRecord, crossrefRecord, doiOf, findCites, parseBib, plain, scholarUrl, similarity } from '../../engine/bib.js';
+import { checkEntry, checkOnline, closestKey, compareRecord, crossrefRecord, doiOf, findCites, parseBib, plain, scholarUrl, similarity } from '../../engine/references/bib.js';
 
 test('reads entries, strings, joins and nested braces', () => {
   const { entries, errors } = parseBib('@string{acm = "ACM Press"}\n% note\n@Article{a1, author = {A {B} C and D}, title="The {\\TeX} \\"{o}",\n journal = acm # " J", year = 1999, month = jan,}\n@book(b2, title={X})\n');

@@ -119,7 +119,11 @@ button.avatar { padding: 0; border: 0; overflow: hidden; cursor: pointer; } .ava
 .bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bar-track i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--accent); } .bar-value { color: var(--muted); font-size: 13px; }
 .days { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .days li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; } .days strong { font-weight: 500; } .days p { display: grid; gap: 0; } .days p + p { margin-top: 6px; } .days .muted { font-size: 13px; }
 .tip { position: fixed; z-index: 70; padding: 5px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 13px; pointer-events: none; max-width: 320px; }
-.page-projects { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+.page-projects { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+.spaces[hidden] { display: none; }
+.template-contribute { margin-top: 32px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.template-contribute h3 { margin: 0 0 8px; color: var(--ink); }
+.template-contribute p { margin: 0 0 10px; color: var(--muted); }
 .page-projects[hidden] { display: none; }
 .start h3 { font-size: 14px; font-weight: 600; margin: 18px 0 8px; color: var(--muted); }
 .templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }

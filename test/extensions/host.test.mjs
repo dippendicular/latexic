@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { apiProblem, compareVersions, frameAddress, readManifest, readMarket, searchExtensions } from '../../src/extensionmanifest.js';
-import { createMeter, createPace } from '../../src/extensionwatch.js';
+import { apiProblem, compareVersions, frameAddress, readManifest, readMarket, searchExtensions } from '../../src/extensions/extensionmanifest.js';
+import { createMeter, createPace } from '../../src/extensions/extensionwatch.js';
 import { allowedAddress, isPrivate } from '../../server/extensions.mjs';
 import { readStatus } from '../../server/git.mjs';
 
-const root = new URL('../../extensions/', import.meta.url);
+const root = new URL('../../extensions', import.meta.url);
 const read = (p) => readFile(new URL(p, root), 'utf8');
 /** Runs parts of an extension without a window: elements are plain objects. */
 async function run(names, tail, more = {}) {
@@ -37,8 +37,8 @@ test('every extension that comes along is complete', async () => {
 
 test('the essential parts are listed like extensions, and nothing else can call itself essential', async () => {
   globalThis.navigator ??= { platform: 'Win32' };
-  const { DEFAULTS, schema } = await import('../../src/settings.js');
-  const { PARTS } = await import('../../src/coreparts.js');
+  const { DEFAULTS, schema } = await import('../../src/interface/settings.js');
+  const { PARTS } = await import('../../src/editor/coreparts.js');
   assert.equal(PARTS.length, 3);
   for (const p of PARTS) {
     assert.equal(DEFAULTS[p.setting], true, p.id);

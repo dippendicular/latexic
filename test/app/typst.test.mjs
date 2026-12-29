@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StringStream } from '@codemirror/language';
-import { typst } from '../../src/typst.js';
+import { typst } from '../../src/typst/typst.js';
 
 /** [[text, colour]] of a source, without what has no colour. */
 function colours(source) {

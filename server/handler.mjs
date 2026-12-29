@@ -1,7 +1,7 @@
 // A Request -> Response handler used by both the desktop app and the web server.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { readZip, MAX_TOTAL } from 'latexic-engine/archive.mjs';
+import { readZip, MAX_TOTAL } from 'latexic-engine/archive/archive.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',

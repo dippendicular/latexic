@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ADDRESS, compose, mailLinks } from '../../src/feedback.js';
+import { ADDRESS, compose, mailLinks } from '../../src/app/feedback.js';
 
 test('feedback becomes a filled-in mail', () => {
   const m = compose({ kind: 'bug', text: 'It broke & stopped\nwhen I pressed Compile', details: 'LaTeXic 1' });

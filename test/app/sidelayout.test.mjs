@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arrange, move, tidy, ungroup } from '../../src/sidelayout.js';
+import { arrange, move, tidy, ungroup } from '../../src/interface/sidelayout.js';
 
 const IDS = ['files', 'search', 'details', 'history', 'extensions', 'ext:a', 'ext:b'];
 

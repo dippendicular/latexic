@@ -9,27 +9,62 @@
     "directory": "engine"
   },
   "type": "module",
-  "main": "index.mjs",
-  "types": "index.d.ts",
+  "main": "api/index.mjs",
+  "types": "api/index.d.ts",
   "bin": {
-    "latexic": "cli.mjs"
+    "latexic": "cli/cli.mjs"
   },
   "exports": {
     ".": {
-      "types": "./index.d.ts",
-      "default": "./index.mjs"
+      "types": "./api/index.d.ts",
+      "default": "./api/index.mjs"
     },
     "./http": {
-      "types": "./http.d.ts",
-      "default": "./http.mjs"
+      "types": "./api/http.d.ts",
+      "default": "./api/http.mjs"
     },
     "./package.json": "./package.json",
-    "./*": "./*"
+    "./*": "./*",
+    "./archive.mjs": "./archive/archive.mjs",
+    "./bib.js": "./references/bib.js",
+    "./citations.js": "./references/citations.js",
+    "./compiler.mjs": "./compilation/compiler.mjs",
+    "./compilers.mjs": "./compilation/compilers.mjs",
+    "./detect.js": "./project/detect.js",
+    "./enginenames.js": "./compilation/enginenames.js",
+    "./engines.mjs": "./compilation/engines.mjs",
+    "./environment.mjs": "./compilation/environment.mjs",
+    "./images.mjs": "./media/images.mjs",
+    "./kernel.mjs": "./programs/kernel.mjs",
+    "./outline.js": "./project/outline.js",
+    "./problems.mjs": "./compilation/problems.mjs",
+    "./progress.mjs": "./compilation/progress.mjs",
+    "./project.js": "./project/project.js",
+    "./projectmeta.js": "./project/projectmeta.js",
+    "./results.mjs": "./compilation/results.mjs",
+    "./runner.mjs": "./programs/runner.mjs",
+    "./synctex.js": "./compilation/synctex.js",
+    "./texlive.mjs": "./compilation/texlive.mjs",
+    "./typst.mjs": "./compilation/typst.mjs",
+    "./words.js": "./project/words.js",
+    "./templates.js": "./templates/templates.js",
+    "./index.mjs": "./api/index.mjs",
+    "./http.mjs": "./api/http.mjs",
+    "./cli.mjs": "./cli/cli.mjs",
+    "./fetch.mjs": "./setup/fetch.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
-    "fflate": "^0.8.4"
+    "fflate": "^0.8.4",
+    "latexic-templates": "file:../templates"
+  },
+  "bundleDependencies": [
+    "latexic-templates"
+  ],
+  "scripts": {
+    "prepack": "node packaging/pack-templates.mjs",
+    "postpack": "node packaging/pack-templates.mjs clean"
   }
 }

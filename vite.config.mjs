@@ -1,7 +1,19 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig } from 'vite';
+
+// Source artwork and downloaded fonts live in public/, but only their prepared runtime assets belong in dist.
+const publicFiles = () => ({
+  name: 'latexic-public-files', apply: 'build',
+  async writeBundle(options) {
+    const source = path.resolve('public');
+    await cp(source, options.dir, { recursive: true, filter: (file) => {
+      const relative = path.relative(source, file).split(path.sep)[0];
+      return relative !== 'artwork' && relative !== 'typst-fonts';
+    } });
+  },
+});
 
 /** Gives the service worker the list of files that make up this version of the app. */
 const offline = () => {
@@ -40,7 +52,7 @@ const boot = () => ({
         for (const name of chunk.imports) add(bundle[name], start && 'import');
       };
       add(chunks.find((c) => c.isEntry && c.facadeModuleId?.endsWith('index.html')) ?? chunks.find((c) => c.isEntry), 'entry');
-      for (const later of ['pdf.js', 'visual.js']) add(chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith(`/src/${later}`)));
+      for (const later of ['compiling/pdf.js', 'editor/visual.js']) add(chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith(`/src/${later}`)));
       const page = html.replace(/\s*<script type="module"[^>]*><\/script>/g, '').replace(/\s*<link rel="(?:modulepreload|stylesheet)"[^>]*>/g, '');
       if (!page.includes('src="/boot.js"') || files.size < 3) throw new Error('index.html does not load the program.');
       return page.replace(/<script[^>]*src="\/boot\.js"/, `<script src="/boot.js" data-files='${JSON.stringify([...files.values()])}'`);
@@ -52,8 +64,8 @@ export default defineConfig({
   plugins: [
     // This package marks the calls that fill its key table as removable, and the build then removes them.
     { name: 'keep-emacs-keys', transform: (code, id) => (/codemirror-emacs/.test(id) ? { code: code.replace(/\/\*@__PURE__\*\/(?=EmacsHandler\.)/g, ''), map: null } : null) },
-    boot(), offline()],
+    boot(), publicFiles(), offline()],
   define: { __VERSION__: JSON.stringify(JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version) },
-  build: { target: 'esnext', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
+  build: { copyPublicDir: false, target: 'esnext', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
   server: { proxy: { '/api': { target: 'http://127.0.0.1:4680', headers: { origin: 'http://127.0.0.1:4680' }, changeOrigin: true } } },
 });

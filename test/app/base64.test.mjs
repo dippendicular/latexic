@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fromBase64 } from '../../src/base64.js';
+import { fromBase64 } from '../../src/storage/base64.js';
 
 const bytes = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) % 256);
 

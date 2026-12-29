@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 globalThis.document ??= { createElement: () => ({ style: {} }), documentElement: { style: {} } };
-const { DEFAULTS, SETTING_KEYS, readSettings, schema } = await import('../../src/settings.js');
+const { DEFAULTS, SETTING_KEYS, readSettings, schema } = await import('../../src/interface/settings.js');
 
 test('everything that is written to settings.json can be read from it', () => {
   const all = schema();

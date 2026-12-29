@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zipSync, strToU8 } from 'fflate';
-import { readZip, safePath, stripWrapper, writeZip } from '../../engine/archive.mjs';
+import { readZip, safePath, stripWrapper, writeZip } from '../../engine/archive/archive.mjs';
 
 test('unsafe paths are refused', () => {
   for (const p of ['../a', '/a', 'C:/a', 'a/../../b', 'a:b', 'con', 'a/NUL.tex', '', 'a//b', '..\\x', 'a.']) assert.equal(safePath(p), null, p);

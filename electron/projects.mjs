@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { mergeMeta } from 'latexic-engine/projectmeta.js';
+import { mergeMeta } from 'latexic-engine/project/projectmeta.js';
 import { InputError, detectMain, isHuge, isMade, readFolder, readZip, safePath, writeZip } from 'latexic-engine';
 
 const META = '.latexic';

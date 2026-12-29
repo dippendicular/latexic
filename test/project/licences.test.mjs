@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { TEMPLATES } from '../../engine/templates.js';
-import { fits, runtimePackages } from '../../scripts/notices.mjs';
+import { TEMPLATES } from '../../engine/templates/templates.js';
+import { fits, runtimePackages } from '../../scripts/maintenance/notices.mjs';
 
 const read = (p) => readFile(new URL(`../../${p}`, import.meta.url), 'utf8');
 

@@ -8,4 +8,4 @@ done
 resources=$(cd "$(dirname "$self")/.." && pwd)
 app=$resources/../latexic-app
 [ -x "$app" ] || app=$resources/../MacOS/Latexic
-ELECTRON_RUN_AS_NODE=1 exec "$app" "$resources/app.asar/node_modules/latexic-engine/cli.mjs" "$@"
+ELECTRON_RUN_AS_NODE=1 exec "$app" "$resources/app.asar/node_modules/latexic-engine/cli/cli.mjs" "$@"

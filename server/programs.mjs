@@ -5,8 +5,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { readFolder, safePath } from 'latexic-engine';
-import { TOOLS } from 'latexic-engine/runner.mjs';
-import { detectPrograms } from 'latexic-engine/detect.js';
+import { TOOLS } from 'latexic-engine/programs/runner.mjs';
+import { detectPrograms } from 'latexic-engine/project/detect.js';
 
 const WIN = process.platform === 'win32';
 const json = (value) => Response.json(value, { headers: { 'cache-control': 'no-store' } });

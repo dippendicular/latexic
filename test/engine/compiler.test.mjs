@@ -5,7 +5,7 @@ import { mkdir, readdir, access } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCompiler } from '../../engine/compiler.mjs';
+import { createCompiler } from '../../engine/compilation/compiler.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Kept between runs, because Biber takes about a minute to unpack the first time.

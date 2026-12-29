@@ -3,8 +3,8 @@
 The document templates that LaTeXic comes with are its own work and are dedicated to the public domain under
 [CC0-1.0](LICENSE). Change them, share them, publish and sell what you make with them. You do not have to name LaTeXic.
 
-The templates are kept in [`engine/templates.js`](../engine/templates.js). CC0-1.0 covers the files inside each template
-(the values of `files`) and their pictures in `public/templates/`. The program code around them is under AGPL-3.0-only.
+Each template has its own JavaScript file. Document templates are under `latex/`, grouped by purpose (including the Typst article); code and notebook templates are under `programs/`. Papers are grouped by document type under `latex/papers/`, with separate folders for publisher-specific conference and journal templates. Shared text is in `shared.js` and the list is in `index.js`. CC0-1.0 covers the files inside each template
+(the values of `files`) and the preview pictures beside them. The program code around them is under AGPL-3.0-only.
 
 ## Inventory
 
@@ -13,7 +13,7 @@ TeX Live, through the engine, and stays under the licence of its authors. LaTeXi
 
 | Template | Written by | Licence | Class, by others | Licence of the class |
 | --- | --- | --- | --- | --- |
-| `article`, `cover`, `report`, `homework`, `lab`, `minutes`, `invoice`, `blank`, `paper-notebook` | LaTeXic | CC0-1.0 | `article` | LPPL-1.3c |
+| `article`, `conference`, `journal`, `cover`, `report`, `homework`, `lab`, `minutes`, `invoice`, `blank`, `paper-notebook` | LaTeXic | CC0-1.0 | `article` | LPPL-1.3c |
 | `thesis` | LaTeXic | CC0-1.0 | `report` | LPPL-1.3c |
 | `book` | LaTeXic | CC0-1.0 | `book` | LPPL-1.3c |
 | `letter` | LaTeXic | CC0-1.0 | `letter` | LPPL-1.3c |

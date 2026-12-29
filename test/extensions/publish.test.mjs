@@ -1,7 +1,7 @@
 // The extension LaTeXic Publish, without its window.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TEMPLATES } from '../../engine/templates.js';
+import { TEMPLATES } from '../../engine/templates/templates.js';
 import { runExtension } from '../helpers/extension.mjs';
 
 const p = await runExtension('publish', 'PROFILES, TARGETS, CLASSES, DECLARATIONS, LETTERS, readProfile, measure, comply, reportText, anonymise, findTraces, fillLetter, convertPaper, readPaper, usedFiles, withoutComments, noComments');

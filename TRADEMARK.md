@@ -15,7 +15,7 @@ project owner, Dip Chakraborty. This page does not claim that they are registere
 - use them in a way that suggests that the project made or approves of something;
 - change the logo or sell goods with it.
 
-**If you publish a changed version**, the AGPL allows that. Give it another name, replace `public/brand/` and `build/icon.*`, and say that it is based on LaTeXic.
+**If you publish a changed version**, the AGPL allows that. Give it another name, replace `public/brand/`, and say that it is based on LaTeXic.
 
 LaTeXic is not connected with the LaTeX Project, the TeX Users Group or the American Mathematical Society. Names of other programs, publishers and services
 belong to their owners and are used only to say what LaTeXic works with.

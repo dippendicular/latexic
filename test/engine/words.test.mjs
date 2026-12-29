@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countWords, sectionsDone, wordParts } from '../../engine/words.js';
+import { countWords, sectionsDone, wordParts } from '../../engine/project/words.js';
 
 const doc = `\\documentclass{article}\n\\newcommand{\\x}{never counted}\n\\begin{document}\n\\title{My Title}\n\\author{Some Person}\n\\begin{abstract}Three words here.\\end{abstract}
 \\section{One} % a comment

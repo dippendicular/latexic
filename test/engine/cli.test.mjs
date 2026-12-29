@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeZip } from '../../engine/archive.mjs';
+import { writeZip } from '../../engine/archive/archive.mjs';
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'engine', 'cli.mjs');
 const data = path.join(os.tmpdir(), 'latexic-test-data');

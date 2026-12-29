@@ -97,7 +97,9 @@ Each one runs in a sandboxed frame. It never reaches the app or the disk, reache
 | `electron/` | The desktop window, and project folders on disk (`projects.mjs`) |
 | `server/` | The web server, and the requests that the window makes |
 | `src/` | User interface |
-| `scripts/` | Downloading the engine, packaging and icons |
+| `scripts/` | Setup, build assets, templates, packaging, SDKs and maintenance scripts |
+
+Inside `src/`, modules are grouped by feature, such as `editor/`, `storage/`, `projects/` and `extensions/`. Inside `engine/`, implementations are grouped into `compilation/`, `project/`, `programs/`, `references/`, `archive/` and `media/`; package exports preserve existing engine subpaths.
 | `test/` | Tests, run with `npm test`. See [test/README.md](test/README.md) |
 
 ## Licence

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aboutOf, logoIn, topicsIn } from '../../src/about.js';
+import { aboutOf, logoIn, topicsIn } from '../../src/projects/about.js';
 
 const files = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new TextEncoder().encode(v)]));
 test('a project is described by its README, or else by its title', () => {

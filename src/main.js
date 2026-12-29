@@ -1,64 +1,64 @@
-import '@fontsource/fira-sans/400.css';
+﻿import '@fontsource/fira-sans/400.css';
 import '@fontsource/fira-sans/500.css';
 import '@fontsource/fira-sans/600.css';
 import '@fontsource-variable/fira-code/index.css';
 import './style.css';
-import { loading } from './loading.js';
-import { PARTS } from './coreparts.js';
-import { chooseFrom, h, toast, dialog, confirmDialog, pickFiles, saveAs, debounce } from './ui.js';
-import { TOOL_ICONS, colourMenu, createToolbar, sizeGrid, symbolMenu } from './toolbar.js';
-import * as store from './store.js';
-import { decode, encode, imageType, isImage, isTex, isText, isTypst, newProject, projectFromZip, detectMain, references, relativeToMain, resolveGraphic, uniquePath } from 'latexic-engine/project.js';
-import { safePath, writeZip } from 'latexic-engine/archive.mjs';
-import { CATEGORIES, TEMPLATES } from 'latexic-engine/templates.js';
-import { isRunnable, missingPackage, runFile, showTools, stopJob } from './run.js';
-import { compileProject } from './compile.js';
-import { editProfile, profileCard } from './profile.js';
-import { compileHere, forgetKept, keptBytes } from './typstlocal.js';
-import { languageOf, usualEngine, DEFAULT_ENGINE, ENGINES } from 'latexic-engine/enginenames.js';
-import { createCodeEditor } from './code.js';
-import { documentOutline, outline } from 'latexic-engine/outline.js';
-import { closeMenu, createMenuBar, showMenu } from './menu.js';
-import { KINDS, askInsert, insertUnder } from './insert.js';
-import { LEVELS, countOf, drawGroups, explain, fixAll, inWords, kindOf } from './warnings.js';
-import { PAGES, THEMES as COLOURS, pageEditor, themeEditor, usePage, useTheme } from './theme.js';
-import { allTimes, createTimer, noteWork, setAbout, setGoal, timeCard } from './timer.js';
-import * as spaces from './workspaces.js';
-import { createTerminalPanel } from './terminal.js';
-import { createExtensions } from './extensions.js';
-import { createBottomPanel, createSide } from './activity.js';
-import { createSearch } from './search.js';
-import { createProgressView } from './progress.js';
-import { aboutOf } from './about.js';
-import { aboutProject, drawOverview, motto } from './dashboard.js';
-import { wordParts } from 'latexic-engine/words.js';
-import { ICONS, icon } from './icons.js';
-import { createProgramsView } from './programs.js';
-import { createStatusBar } from './statusbar.js';
-import { createTasks, scriptsOf } from './tasks.js';
-import { showPalette } from './palette.js';
-import { chooseImage, fileSize, isMedia, mediaSheet, prepareMedia } from './media.js';
-import { citeCard, showCitations, showReport } from './citations.js';
-import { sendFeedback } from './feedback.js';
-import { createTabs } from './tabs.js';
-import { findCites, parseBib, yearOf } from 'latexic-engine/bib.js';
-import { limits, saveVersion, showHistory, versionRows } from './history.js';
-import { DEFAULTS, acceptSettings, resetSettings, showSettings } from './settings.js';
-import { createConfig } from './config.js';
-import { readJson } from './jsonc.js';
-import { commandFor, keysFor, keysOf, showKeys } from './shortcuts.js';
-import { createDetails } from './details.js';
+import { loading } from './app/loading.js';
+import { PARTS } from './editor/coreparts.js';
+import { chooseFrom, h, toast, dialog, confirmDialog, pickFiles, saveAs, debounce } from './interface/ui.js';
+import { TOOL_ICONS, colourMenu, createToolbar, sizeGrid, symbolMenu } from './interface/toolbar.js';
+import * as store from './storage/store.js';
+import { decode, encode, imageType, isImage, isTex, isText, isTypst, newProject, projectFromZip, detectMain, references, relativeToMain, resolveGraphic, uniquePath } from 'latexic-engine/project/project.js';
+import { safePath, writeZip } from 'latexic-engine/archive/archive.mjs';
+import { CATEGORIES, TEMPLATES } from 'latexic-engine/templates/templates.js';
+import { isRunnable, missingPackage, runFile, showTools, stopJob } from './programs/run.js';
+import { compileProject } from './compiling/compile.js';
+import { editProfile, profileCard } from './projects/profile.js';
+import { compileHere, forgetKept, keptBytes } from './typst/typstlocal.js';
+import { languageOf, usualEngine, DEFAULT_ENGINE, ENGINES } from 'latexic-engine/compilation/enginenames.js';
+import { createCodeEditor } from './editor/code.js';
+import { documentOutline, outline } from 'latexic-engine/project/outline.js';
+import { closeMenu, createMenuBar, showMenu } from './interface/menu.js';
+import { KINDS, askInsert, insertUnder } from './editor/insert.js';
+import { LEVELS, countOf, drawGroups, explain, fixAll, inWords, kindOf } from './editor/warnings.js';
+import { PAGES, THEMES as COLOURS, pageEditor, themeEditor, usePage, useTheme } from './interface/theme.js';
+import { allTimes, createTimer, noteWork, setAbout, setGoal, timeCard } from './projects/timer.js';
+import * as spaces from './projects/workspaces.js';
+import { createTerminalPanel } from './programs/terminal.js';
+import { createExtensions } from './extensions/extensions.js';
+import { createBottomPanel, createSide } from './interface/activity.js';
+import { createSearch } from './interface/search.js';
+import { createProgressView } from './projects/progress.js';
+import { aboutOf } from './projects/about.js';
+import { aboutProject, drawOverview, motto } from './projects/dashboard.js';
+import { wordParts } from 'latexic-engine/project/words.js';
+import { ICONS, icon } from './interface/icons.js';
+import { createProgramsView } from './programs/programs.js';
+import { createStatusBar } from './interface/statusbar.js';
+import { createTasks, scriptsOf } from './programs/tasks.js';
+import { showPalette } from './interface/palette.js';
+import { chooseImage, fileSize, isMedia, mediaSheet, prepareMedia } from './interface/media.js';
+import { citeCard, showCitations, showReport } from './references/citations.js';
+import { sendFeedback } from './app/feedback.js';
+import { createTabs } from './interface/tabs.js';
+import { findCites, parseBib, yearOf } from 'latexic-engine/references/bib.js';
+import { limits, saveVersion, showHistory, versionRows } from './projects/history.js';
+import { DEFAULTS, acceptSettings, resetSettings, showSettings } from './interface/settings.js';
+import { createConfig } from './app/config.js';
+import { readJson } from './interface/jsonc.js';
+import { commandFor, keysFor, keysOf, showKeys } from './app/shortcuts.js';
+import { createDetails } from './projects/details.js';
 import { readable, shortNames } from 'latexic-engine/latex/readable.js';
-import { api, getJson } from './api.js';
-import * as disk from './disk.js';
-import * as projects from './projects.js';
-import { canInstall, install, startPwa } from './pwa.js';
+import { api, getJson } from './app/api.js';
+import * as disk from './storage/disk.js';
+import * as projects from './storage/projects.js';
+import { canInstall, install, startPwa } from './app/pwa.js';
 import { ensurePackages, fromField } from 'latexic-engine/latex/preamble.js';
 import { splitDocument } from 'latexic-engine/latex/parse.js';
 
 // Large parts are loaded when they are first needed, so the window opens quickly.
-const editMath = (...args) => import('./math.js').then((m) => m.editMath(...args));
-const pdfThumb = (...args) => import('./pdf.js').then((m) => m.pdfThumb(...args));
+const editMath = (...args) => import('./editor/math.js').then((m) => m.editMath(...args));
+const pdfThumb = (...args) => import('./compiling/pdf.js').then((m) => m.pdfThumb(...args));
 
 const app = document.getElementById('app');
 const stored = JSON.parse(localStorage.getItem('latexic') ?? '{}');
@@ -77,7 +77,7 @@ const config = createConfig({
   file: disk.desktop ? { read: async () => { const r = await getJson('settings'); settingsFile = r.file; return r.text; }, write: async (text) => { const r = await api('settings', { body: { text } }); if (!r.ok) throw new Error('settings.json could not be saved.'); } } : null,
 });
 addEventListener('focus', () => config.check());
-const openSettingsText = () => import('./settingstext.js').then((m) => { settingsText = m.showSettingsText({ config, where: settingsFile, reveal: () => api('settings', { body: { reveal: true } }), back: () => openSettings() }); }).catch(fail);
+const openSettingsText = () => import('./interface/settingstext.js').then((m) => { settingsText = m.showSettingsText({ config, where: settingsFile, reveal: () => api('settings', { body: { reveal: true } }), back: () => openSettings() }); }).catch(fail);
 /** The keys of a command as menus show them. */
 const keysIn = (id) => showKeys(keysFor(id, prefs.shortcuts));
 
@@ -146,7 +146,7 @@ const recent = h('div.recent');
 const spaceList = h('div.spaces');
 let known = []; // the projects, as last listed
 const isMac = /Mac/.test(navigator.platform);
-const findButton = (id) => h('button.find', { type: 'button', id, title: 'Search files, headings and commands', onclick: () => openPalette() }, icon(ICONS.search), h('span', {}, 'Search'), h('kbd', {}, isMac ? '⌘K' : 'Ctrl K'));
+const findButton = (id) => h('button.find', { type: 'button', id, title: 'Search files, headings and commands', onclick: () => openPalette() }, icon(ICONS.search), h('span', {}, 'Search'), h('kbd', {}, isMac ? 'âŒ˜K' : 'Ctrl K'));
 const categoryPicker = h('div.segment', { role: 'group', 'aria-label': 'Kind of document' }, ['All', ...CATEGORIES].map((c, i) => h(`button${i ? '' : '.on'}`, { type: 'button', 'aria-pressed': String(!i), onclick: (e) => {
   for (const b of categoryPicker.children) { b.classList.toggle('on', b === e.target); b.setAttribute('aria-pressed', b === e.target); }
   for (const g of start.querySelectorAll('.gallery')) g.hidden = i > 0 && g.dataset.category !== c;
@@ -165,10 +165,12 @@ function drawQuick() {
   const latest = [...known].sort((a, b) => b.updated - a.updated).slice(0, 5);
   quickOpen.replaceChildren(h('h2', {}, 'Open'), h('div.quick-row', {}, openItems().map((o) => h('button', { type: 'button', title: o.hint, onclick: o.run }, o.label)), latest.length ? h('span.quick-line') : null, latest.map((p) => h('button.quiet', { type: 'button', title: p.path, onclick: () => switchTo(p.id).catch(fail) }, p.name))));
 }
+const contribution = h('div.template-contribute', {}, h('h3', {}, 'Contribute a template'), h('p', {}, 'Share your own work under CC0-1.0. A person will review it before it is included.'), h('p', {}, 'Remove private information and third-party material before sharing. Download a project as a zip, or use a zip you already have, then attach it to a ', h('a', { href: 'https://github.com/dippendicular/latexic/issues/new', target: '_blank', rel: 'noopener' }, 'new issue'), '. Nothing is uploaded by LaTeXic.'), h('button', { type: 'button', onclick: (e) => showMenu(e.currentTarget, known.length ? known.map((p) => ({ label: p.name, run: async () => { const copy = await projects.load(p.id); saveAs(writeZip(copy.files), `${copy.name}.zip`, 'application/zip'); } })) : [{ label: 'No projects yet', disabled: true }]) }, 'Download a project as zip'));
+const templateImages = Object.fromEntries(Object.entries(import.meta.glob('../templates/**/*.png', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [path.split('/').pop().replace(/\.png$/, ''), url]));
 const gallery = h('section.page-templates', { hidden: true }, quickOpen, h('div.gallery-head', {}, h('h2', {}, 'Create a new project'), categoryPicker),
   CATEGORIES.map((c) => h('div.gallery', { 'data-category': c }, h('h3', {}, c), h('div.templates', {}, TEMPLATES.filter((t) => t.category === c).map((t) => h('button', { type: 'button', 'data-template': t.id, onclick: () => createFrom(t) },
-    h('span.template-page', {}, t.id === 'blank' ? null : t.code ? h('pre', {}, t.code) : h('img', { src: `/templates/${t.id}.png`, alt: '', loading: 'lazy' })), h('strong', {}, t.name), h('span', {}, t.about)))))));
-const projectPage = h('section.page-projects', { hidden: true }, h('div.projects', {}, h('h2', {}, 'Your projects'), recent), spaceList);
+    h('span.template-page', {}, t.id === 'blank' ? null : t.code ? h('pre', {}, t.code) : h('img', { src: templateImages[t.id], alt: '', loading: 'lazy' })), h('strong', {}, t.name), h('span', {}, t.about)))))), contribution);
+const projectPage = h('section.page-projects', { hidden: true }, h('div.projects', {}, h('div.gallery-head', {}, h('h2', {}, 'Your projects'), h('button.quiet', { type: 'button', id: 'new-workspace', onclick: () => newWorkspace().catch(fail) }, 'New workspace')), h('p.muted', {}, 'Open a project to continue working. Use a workspace to group related projects.'), recent), spaceList);
 const pages = { overview, projects: projectPage, templates: gallery };
 const startTabs = h('div.start-tabs', { role: 'tablist', 'aria-label': 'Start' }, [['overview', 'Overview'], ['projects', 'Projects'], ['templates', 'New project']].map(([id, label]) => h('button', { type: 'button', role: 'tab', 'data-page': id, onclick: () => showPage(id) }, label, id === 'projects' ? count : null)));
 const chosenPage = { home: null, new: null }; // chosen by the user; otherwise the overview, or the templates while there are no projects
@@ -222,9 +224,10 @@ async function drawRecent() {
 }
 
 function drawSpaces() {
-  spaceList.replaceChildren(h('div.gallery-head', {}, h('h2', {}, 'Workspaces'), h('button.quiet', { type: 'button', id: 'new-workspace', onclick: () => newWorkspace().catch(fail) }, 'New workspace')),
+  spaceList.hidden = !spaces.workspaces().length;
+  spaceList.replaceChildren(h('div.gallery-head', {}, h('h2', {}, 'Workspaces')),
     ...(spaces.workspaces().length ? spaces.workspaces().map((w) => h('div.recent-row', {}, h('button.recent-open.plain', { type: 'button', onclick: () => enterSpace(w).catch(fail) }, h('strong', {}, w.name), h('span.recent-info', {}, known.filter((p) => w.projects.includes(p.id)).map((p) => p.name).join(', ') || 'No projects')),
-      h('button.quiet', { type: 'button', 'aria-label': `Options for ${w.name}`, onclick: (e) => showMenu(e.currentTarget, spaceMenu(w)) }, '⋯'))) : [h('p.muted', {}, 'Group projects that belong together, such as the chapters of a thesis.')]));
+      h('button.quiet', { type: 'button', 'aria-label': `Options for ${w.name}`, onclick: (e) => showMenu(e.currentTarget, spaceMenu(w)) }, 'â‹¯'))) : [h('p.muted', {}, 'Group projects that belong together, such as the chapters of a thesis.')]));
 }
 const spaceMenu = (w) => [
   { label: 'Change name or projects', run: async () => { await spaces.editWorkspace(await projects.list(), w); drawSpaces(); if (project) drawFiles(); } },
@@ -404,7 +407,7 @@ const modeCode = seg('mode-code', 'Code', () => setMode('code'));
 const modeVisual = seg('mode-visual', 'Visual', () => setMode('visual'));
 const modeSwitch = h('div.mode-switch', { role: 'group', 'aria-label': 'Editor' }, modeCode, modeVisual);
 const compileButton = h('button.primary', { type: 'button', id: 'compile', title: 'Compile (Ctrl+Enter)', onclick: () => compile() }, 'Compile');
-const mod = isMac ? '⌘' : 'Ctrl+';
+const mod = isMac ? 'âŒ˜' : 'Ctrl+';
 const pdfName = () => (prefs.pdfName === 'main' && project.main ? project.main.split('/').pop().replace(/\.\w+$/, '') : prefs.pdfName === 'date' ? `${project.name} ${new Date().toLocaleDateString('sv')}` : project.name);
 const savePdf = () => saveAs(pdf, `${pdfName()}.pdf`, 'application/pdf');
 const saveZip = () => { commit(); saveAs(writeZip(project.files), `${project.name}.zip`, 'application/zip'); };
@@ -413,7 +416,7 @@ async function saveDocx() {
   if (!project.main) { toast('Choose a main document first, from the options next to a .tex file.', 'error'); return; }
   toast('Making the Word file.');
   const owner = project;
-  const { makeDocx } = await import('./docx.js');
+  const { makeDocx } = await import('./editor/docx.js');
   const { bytes, left } = await makeDocx({ main: owner.main, read: (p) => (owner.files[p] ? decode(owner.files[p]) : null), entries: library().entries, picture: wordPicture });
   saveAs(bytes, `${owner.name}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   toast(left ? `Saved. ${left} ${left === 1 ? 'piece has' : 'pieces have'} no equivalent in Word and ${left === 1 ? 'is' : 'are'} shown as code or as a note.` : 'Saved as a Word file.');
@@ -455,12 +458,12 @@ function foldHead(id, label, inside, ...more) {
 const folds = new Map();
 function fold(id, on) { prefs.folded = on ? [...prefs.folded, id] : prefs.folded.filter((x) => x !== id); savePrefs(); folds.get(id)?.(); }
 const spaceBox = h('div.space-list', { role: 'list' });
-const spaceHead = foldHead('space', 'Workspace', [spaceBox], h('button.quiet', { type: 'button', id: 'space-more', 'aria-label': 'Options for this workspace', onclick: (e) => showMenu(e.currentTarget, [...spaceMenu(spaces.current()), '-', { label: 'Close workspace', run: () => { spaces.openWorkspace(null); drawFiles(); } }]) }, '⋯'));
+const spaceHead = foldHead('space', 'Workspace', [spaceBox], h('button.quiet', { type: 'button', id: 'space-more', 'aria-label': 'Options for this workspace', onclick: (e) => showMenu(e.currentTarget, [...spaceMenu(spaces.current()), '-', { label: 'Close workspace', run: () => { spaces.openWorkspace(null); drawFiles(); } }]) }, 'â‹¯'));
 const newButton = h('button.quiet.has-menu', { type: 'button', id: 'new-file', 'aria-haspopup': 'menu', title: 'Add a file, a section, a figure and more', onclick: () => showMenu(newButton, newItems()) }, 'New');
 const citeButton = h('button.quiet.cite-check', { type: 'button', id: 'check-citations', onclick: () => { commit(); showReport(citations); } }, 'Check citations');
 const filesPane = h('div.files', {}, spaceHead, spaceBox,
   foldHead('files', 'Files', [fileList], newButton, h('button.quiet', { type: 'button', id: 'upload', title: 'Add files from this computer', onclick: () => pickFiles('', true).then((f) => upload(f)) }, 'Add')), fileList,
-  foldHead('outline', 'Outline', [outlineList], h('button.quiet', { type: 'button', id: 'outline-all', title: 'Fold or unfold all headings', 'aria-label': 'Fold or unfold all headings', onclick: () => foldOutline() }, '±')), outlineList,
+  foldHead('outline', 'Outline', [outlineList], h('button.quiet', { type: 'button', id: 'outline-all', title: 'Fold or unfold all headings', 'aria-label': 'Fold or unfold all headings', onclick: () => foldOutline() }, 'Â±')), outlineList,
   citeButton);
 
 const codeTools = h('div.code-tools');
@@ -526,7 +529,7 @@ const progress = createProgressView();
 pdfHost.append(pdfEmpty);
 let pdfViewer = null;
 let pageCount = 0;
-const viewer = () => (pdfViewer ??= import('./pdf.js').then((m) => m.createPdfView(pdfHost, (s) => { pageCount = s.pages; pageLabel.textContent = `${s.page} of ${s.pages}`; pageLabel.title = `Page ${s.page} of ${s.pages}`; zoomLabel.textContent = `${Math.round(s.scale * 100)}%`; }, pickSource)).then((v) => { v.setScale(String(prefs.pdfZoom)); v.setModes({ spread: prefs.pdfSpread, scroll: prefs.pdfScroll }); return v; }));
+const viewer = () => (pdfViewer ??= import('./compiling/pdf.js').then((m) => m.createPdfView(pdfHost, (s) => { pageCount = s.pages; pageLabel.textContent = `${s.page} of ${s.pages}`; pageLabel.title = `Page ${s.page} of ${s.pages}`; zoomLabel.textContent = `${Math.round(s.scale * 100)}%`; }, pickSource)).then((v) => { v.setScale(String(prefs.pdfZoom)); v.setModes({ spread: prefs.pdfSpread, scroll: prefs.pdfScroll }); return v; }));
 /** Shows a PDF. While there is none on the page yet, a sign says how far it is. */
 function showPdf(bytes) {
   const sign = pdfHost.querySelector('.pdf-scroll:not(.pending)') ? null : loading(pdfHost, 'Loading the PDF');
@@ -534,7 +537,7 @@ function showPdf(bytes) {
 }
 const pdfView = { setModes: (m) => pdfViewer?.then((v) => v.setModes(m)), show: showPdf, zoom: (f) => viewer().then((v) => v.zoom(f)), setScale: (s) => pdfViewer?.then((v) => v.setScale(s)), clear: () => pdfViewer?.then((v) => v.clear()) };
 const problemBadge = h('span.badge', { hidden: true });
-const pdfTools = h('div.pdf-tools', {}, pageLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => pdfView.zoom(1 / 1.15) }, '−'), zoomLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => pdfView.zoom(1.15) }, '+'), h('button.tool', { type: 'button', title: 'Fit the width', onclick: () => pdfView.setScale('page-width') }, 'Fit'),
+const pdfTools = h('div.pdf-tools', {}, pageLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => pdfView.zoom(1 / 1.15) }, 'âˆ’'), zoomLabel, h('button.tool', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => pdfView.zoom(1.15) }, '+'), h('button.tool', { type: 'button', title: 'Fit the width', onclick: () => pdfView.setScale('page-width') }, 'Fit'),
   h('button.tool', { type: 'button', id: 'pdf-full', title: 'PDF in full screen (Esc to leave)', 'aria-label': 'PDF in full screen', onclick: () => pdfFullScreen().catch(fail) }, icon(ICONS.expand)));
 const pdfFullScreen = () => { showPdfTab('pdf'); return document.fullscreenElement ? document.exitFullscreen() : previewPane.requestFullscreen(); };
 const pdfTabs = h('div.preview-tabs', { role: 'tablist', 'aria-label': 'Result' }, [['pdf', 'PDF'], ['problems', 'Problems', problemBadge], ['progress', 'Progress']].map(([id, label, more]) => h('button', { type: 'button', role: 'tab', 'data-preview': id, title: { problems: 'Errors and warnings (Ctrl+Shift+M)', progress: 'What the compiler is doing' }[id], onclick: () => showPdfTab(id) }, label, more)));
@@ -755,7 +758,7 @@ function editMenu() {
   const kind = editing();
   const run = (name) => () => (kind === 'visual' ? visual?.editor.chain().focus()[name === 'all' ? 'selectAll' : name]().run() : code.run(name));
   const only = { disabled: kind !== 'code' };
-  return [act('Undo', run('undo'), { keys: `${mod}Z`, disabled: kind === 'other' }), act('Redo', run('redo'), { keys: isMac ? '⇧⌘Z' : 'Ctrl+Y', disabled: kind === 'other' }), '-', act('Find and replace', () => code.run('find'), { keys: `${mod}F`, ...only }), act('Find in all files', () => openSide('search'), { keys: keysIn('search') }), '-',
+  return [act('Undo', run('undo'), { keys: `${mod}Z`, disabled: kind === 'other' }), act('Redo', run('redo'), { keys: isMac ? 'â‡§âŒ˜Z' : 'Ctrl+Y', disabled: kind === 'other' }), '-', act('Find and replace', () => code.run('find'), { keys: `${mod}F`, ...only }), act('Find in all files', () => openSide('search'), { keys: keysIn('search') }), '-',
     act('Turn into a comment', () => code.run('comment'), { keys: `${mod}/`, ...only }), act('Select all', run('all'), { keys: `${mod}A`, disabled: kind === 'other' }), '-', { label: 'Keys', items: pickOne('keys', { standard: 'Standard', vim: 'Vim', emacs: 'Emacs' }) }];
 }
 const setView = (view) => { prefs.view = view; savePrefs(); layout(); };
@@ -886,7 +889,7 @@ const images = {
       if (!f) return { key, text: key, ok: l.keys.has(key) || !l.entries.length, title: l.keys.has(key) ? 'Listed in the document. Click to go there.' : `Not in any .bib file.${prefs.citationCheck ? ' Click to check.' : ''}` };
       const title = readable(f.title);
       const who = [shortNames(f.author ?? f.editor), yearOf(f)].filter(Boolean).join(', ');
-      const text = prefs.citeText === 'key' ? key : prefs.citeText === 'title' ? (title.length > 70 ? `${title.slice(0, 68).trimEnd()}…` : title) || who : who || title;
+      const text = prefs.citeText === 'key' ? key : prefs.citeText === 'title' ? (title.length > 70 ? `${title.slice(0, 68).trimEnd()}â€¦` : title) || who : who || title;
       return { key, text: text || key, ok: true, title: [title, who, readable(f.journal ?? f.journaltitle ?? f.booktitle), 'Click to open it in the .bib file.'].filter(Boolean).join('\n') };
     });
   },
@@ -1055,7 +1058,7 @@ function hover(text, pos) {
 let notebooks = null;
 let notebooksLoading = null;
 const changedBooks = new Set();
-const loadNotebooks = () => (notebooksLoading ??= import('./notebook.js').then((m) => { notebooks = m.createNotebooks({ parent: notebookHost, host: {
+const loadNotebooks = () => (notebooksLoading ??= import('./programs/notebook.js').then((m) => { notebooks = m.createNotebooks({ parent: notebookHost, host: {
   project: () => project?.id ?? null, canRun: () => hasPrograms, allowed: () => allowPrograms(), beforeRun: saveAll,
   image: (src) => { if (/^https?:/i.test(src)) return null; const p = safePath(`${path.slice(0, path.lastIndexOf('/') + 1)}${decodeURI(src)}`); return p && project.files[p] && isImage(p) ? URL.createObjectURL(new Blob([project.files[p]], { type: imageType(p) })) : null; },
   changed: (name) => { changedBooks.add(name); soon(); },
@@ -1068,7 +1071,7 @@ const pageMenu = () => {
     act('My colours', () => { if (!prefs.visualCustom) prefs.visualCustom = myPage(); use('custom'); openSettings('visual'); }, { checked: prefs.visualColours === 'custom' || undefined })];
 };
 let visualLoading = null;
-const loadVisual = () => (visualLoading ??= import('./visual.js').then(({ createVisualEditor }) => { visual = createVisualEditor({
+const loadVisual = () => (visualLoading ??= import('./editor/visual.js').then(({ createVisualEditor }) => { visual = createVisualEditor({
   parent: visualHost, toolbar: visualTools, getRefs: refs, images, pageMenu,
   openDetails: (id) => { if (!prefs.documentDetails) { toast('Document details is switched off.', 'info', { label: 'Turn it on', run: () => { prefs.documentDetails = true; savePrefs(); applySettings('documentDetails'); openSide('details'); } }); return; } openSide('details'); details.focus(id); },
   onChange(source, packages) {
@@ -1317,7 +1320,7 @@ function drawFiles() {
   });
   const row = (n, depth) => h(`div.file${n === path ? '.current' : ''}`, { role: 'listitem', oncontextmenu: (e) => { e.preventDefault(); showMenu({ x: e.clientX, y: e.clientY }, fileItems(n)); } },
     h('button.file-open', { type: 'button', title: n, style: `padding-left:${8 + depth * 14}px`, onclick: () => { openFile(n); showTab('editor'); } }, n.split('/').pop(), n === project.main ? h('small', {}, 'main') : null),
-    h('button.file-more', { type: 'button', 'aria-label': `Options for ${n}`, onclick: (e) => showMenu(e.currentTarget, fileItems(n)) }, '⋯'));
+    h('button.file-more', { type: 'button', 'aria-label': `Options for ${n}`, onclick: (e) => showMenu(e.currentTarget, fileItems(n)) }, 'â‹¯'));
   const shut = foldedIn('folders');
   /** Files first, then folders, which fold away. */
   const level = (list, base, depth) => {
@@ -1591,7 +1594,7 @@ function gotoHeading(o, file) {
 /** A double click in the PDF. */
 async function pickSource(page, x, y) {
   if (!sync || !prefs.pdfJump) return;
-  if (sync instanceof Uint8Array) sync = await import('latexic-engine/synctex.js').then((m) => (sync instanceof Uint8Array ? m.readSync(sync, Object.keys(project.files)) : sync));
+  if (sync instanceof Uint8Array) sync = await import('latexic-engine/compilation/synctex.js').then((m) => (sync instanceof Uint8Array ? m.readSync(sync, Object.keys(project.files)) : sync));
   const hit = sync?.find(page, x, y);
   if (hit) goto(hit, true);
 }
@@ -1648,7 +1651,7 @@ async function showOther(p) {
   if (path !== p) return;
   if (!url) { info.append('. There is no preview for this file, but it is still used when compiling.'); return; }
   const img = h('img', { src: url, alt: p });
-  if (isImage(p)) img.addEventListener('load', () => { if (img.naturalWidth) info.append(`, ${img.naturalWidth} × ${img.naturalHeight} px`); });
+  if (isImage(p)) img.addEventListener('load', () => { if (img.naturalWidth) info.append(`, ${img.naturalWidth} Ã— ${img.naturalHeight} px`); });
   const name = relativeToMain(p, project.main);
   const used = Object.keys(project.files).filter(isTex).filter((t) => [...decode(project.files[t]).matchAll(/\\includegraphics\s*(?:\[[^\]]*\])?\{([^{}]*)\}/g)].some((m) => resolveGraphic(m[1].trim(), project) === p));
   other.replaceChildren(img, info, h('p.muted', {}, used.length ? `Used in ${used.join(', ')}` : 'Not used in the document yet'), h('button', { type: 'button', id: 'copy-figure', onclick: () => navigator.clipboard.writeText(figureCode({ src: name })).then(() => toast('Copied. Paste it where you want the image.'), fail) }, 'Copy LaTeX for this image'));
@@ -1694,7 +1697,7 @@ function layout() {
   // What the preview says goes where it can be seen.
   if (status.parentElement !== (view === 'editor' ? actions : statusLine)) { if (view === 'editor') actions.prepend(status); else statusLine.append(status); }
   crumb.hidden = quiet || !project || !path || path === project.main || !trail.back.length;
-  crumb.textContent = `← ${trail.back.at(-1)?.split('/').pop()}`;
+  crumb.textContent = `â† ${trail.back.at(-1)?.split('/').pop()}`;
   codeHost.hidden = kind !== 'code';
   codeTools.hidden = quiet || !prefs.toolbar || kind !== 'code' || !/\.(tex|ltx|sty|cls|tikz)$/i.test(path ?? '');
   runTools.hidden = kind !== 'code' || !canRun || !isRunnable(path);

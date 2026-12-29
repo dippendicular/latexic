@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { detectPrograms, pipNames } from '../../engine/detect.js';
-import { createKernels } from '../../engine/kernel.mjs';
-import { createRunner } from '../../engine/runner.mjs';
+import { detectPrograms, pipNames } from '../../engine/project/detect.js';
+import { createKernels } from '../../engine/programs/kernel.mjs';
+import { createRunner } from '../../engine/programs/runner.mjs';
 
 const find = (files) => detectPrograms(Object.keys(files), (n) => files[n]);
 

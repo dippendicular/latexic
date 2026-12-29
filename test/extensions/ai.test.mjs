@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createKeys } from '../../electron/keys.mjs';
 import { createExtensionFolders } from '../../server/extensions.mjs';
 import { createHandler } from '../../server/handler.mjs';
-import { readManifest } from '../../src/extensionmanifest.js';
+import { readManifest } from '../../src/extensions/extensionmanifest.js';
 import { runExtension } from '../helpers/extension.mjs';
 
 const safeStorage = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from([...s].reverse().join('')), decryptString: (b) => [...b.toString()].reverse().join('') };

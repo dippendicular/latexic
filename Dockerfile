@@ -7,19 +7,21 @@ WORKDIR /app
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 LATEXIC_JOBS=2
 COPY package.json package-lock.json ./
 COPY engine/package.json ./engine/
+COPY templates/package.json ./templates/
 RUN npm ci --no-audit --no-fund
 # The engine and the TeX packages change rarely, so each has its own layer.
-COPY scripts/fetch-engine.mjs ./scripts/
-COPY engine/fetch.mjs ./engine/
-RUN node scripts/fetch-engine.mjs
-COPY scripts/fetch-fonts.mjs ./scripts/
-RUN node scripts/fetch-fonts.mjs
-COPY scripts/warm-cache.mjs ./scripts/
-RUN node scripts/warm-cache.mjs
-COPY scripts/template-thumbs.mjs ./scripts/
+COPY scripts/setup/fetch-engine.mjs ./scripts/setup/
+COPY engine/setup/fetch.mjs ./engine/setup/
+RUN node scripts/setup/fetch-engine.mjs
+COPY scripts/setup/fetch-fonts.mjs ./scripts/setup/
+RUN node scripts/setup/fetch-fonts.mjs
+COPY scripts/setup/warm-cache.mjs ./scripts/setup/
+RUN node scripts/setup/warm-cache.mjs
+COPY scripts/templates/template-thumbs.mjs ./scripts/templates/
 COPY engine ./engine
+COPY templates ./templates
 # The app must be able to read the cache when it runs as someone else.
-RUN node scripts/template-thumbs.mjs --cache-only && chmod -R a+rX vendor
+RUN node scripts/templates/template-thumbs.mjs --cache-only && chmod -R a+rX vendor
 COPY index.html vite.config.mjs ./
 COPY scripts ./scripts
 COPY public ./public
@@ -32,13 +34,12 @@ RUN npm run build
 FROM build AS pack
 ADD --checksum=sha256:dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002 https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz /tmp/sign.tar.gz
 RUN tar -xzf /tmp/sign.tar.gz -C /usr/local/bin --strip-components=1 --wildcards '*/rcodesign'
-COPY build/icon.png ./build/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY electron ./electron
 COPY cli ./cli
-RUN node scripts/pack.mjs linux-x64
-RUN node scripts/pack.mjs darwin-arm64
-RUN node scripts/pack.mjs darwin-x64
+RUN node scripts/packaging/pack.mjs linux-x64
+RUN node scripts/packaging/pack.mjs darwin-arm64
+RUN node scripts/packaging/pack.mjs darwin-x64
 
 FROM scratch AS packages
 COPY --from=pack /app/release/*.run /app/release/*.zip /
@@ -54,6 +55,7 @@ COPY --from=production /app/package.json ./
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=production /app/node_modules ./node_modules
 COPY --from=production /app/engine ./engine
+COPY --from=production /app/templates ./templates
 COPY --from=production /app/vendor ./vendor
 COPY --from=production /app/dist ./dist
 COPY --from=production /app/server ./server

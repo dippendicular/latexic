@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { condense, diffLines, expired } from '../../src/diff.js';
+import { condense, diffLines, expired } from '../../src/editor/diff.js';
 
 const show = (rows) => rows.map((r) => ({ same: ' ', add: '+', del: '-', skip: '~' })[r.type] + (r.text ?? r.count)).join('|');
 test('line differences', () => {
