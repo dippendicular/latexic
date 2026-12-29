@@ -23,7 +23,8 @@ Some text to work with.
 export async function openApp(t, { files = { 'main.tex': PAPER } } = {}) {
   const data = await mkdtemp(path.join(os.tmpdir(), 'latexic-window-'));
   const project = path.join(data, 'projects', 'paper');
-  await mkdir(project, { recursive: true });
+  await mkdir(path.join(project, '.latexic'), { recursive: true });
+  await writeFile(path.join(project, '.latexic', 'project.json'), JSON.stringify({ id: 'window-test-project', name: 'paper', main: 'main.tex', updated: Date.now(), count: Object.keys(files).length }));
   for (const [name, text] of Object.entries(files)) { await mkdir(path.dirname(path.join(project, name)), { recursive: true }); await writeFile(path.join(project, name), text); }
   await writeFile(path.join(data, 'projects.json'), JSON.stringify({ home: path.join(data, 'projects'), known: [] }));
   const app = await _electron.launch({
