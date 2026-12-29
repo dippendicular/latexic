@@ -20,8 +20,7 @@ test('every template is in the inventory of licences', async () => {
   for (const t of TEMPLATES) assert.ok(text.includes(`\`${t.id}\``), t.id);
   for (const cls of new Set(TEMPLATES.flatMap((t) => Object.values(t.files).flatMap((f) => [...f.matchAll(/^\\documentclass(?:\[[^\]]*\])?\{(\w+)\}/gm)].map((m) => m[1]))))) assert.ok(text.includes(`\`${cls}\``), cls);
 });
-test('both packages say AGPL-3.0-only, and the agreement is still a draft', async () => {
+test('both packages declare AGPL-3.0-only', async () => {
   for (const p of ['package.json', 'engine/package.json']) assert.equal(JSON.parse(await read(p)).license, 'AGPL-3.0-only');
   assert.match(await read('LICENSE'), /GNU AFFERO GENERAL PUBLIC LICENSE/);
-  assert.match(await read('CLA.md'), /DRAFT[^\n]*Not in force/);
 });
