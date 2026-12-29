@@ -14,22 +14,23 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
-export function toast(message, kind = 'info') {
+/** `action` is an optional button: { label, run }. */
+export function toast(message, kind = 'info', action = null) {
   let box = document.querySelector('.toasts');
   if (!box) document.body.append(box = h('div.toasts', { role: 'status', popover: 'manual' }));
-  const t = h(`div.toast.${kind}`, {}, message);
+  const t = h(`div.toast.${kind}`, {}, h('span', {}, message), action ? h('button', { type: 'button', onclick: () => { t.remove(); action.run(); } }, action.label) : null);
   box.append(t);
   // Shown again each time, so that it is above a window opened since.
   if (box.matches(':popover-open')) box.hidePopover();
   box.showPopover();
-  setTimeout(() => t.remove(), kind === 'error' ? 9000 : 4000);
+  setTimeout(() => t.remove(), kind === 'error' || action ? 9000 : kind === 'note' ? 12000 : 4000);
 }
 
 /**
  * Shows a modal form. Fields: { name, label, type: text|textarea|select|checkbox, value, options, hint, placeholder }.
  * Resolves to the values, or null when cancelled. `check(values)` may return an error message.
  */
-export function dialog({ title, message, fields = [], ok = 'OK', danger = false, cancel = true, wide = false, check, body, onOpen }) {
+export function dialog({ title, message, fields = [], ok = 'OK', danger = false, cancel = true, wide = false, check, body, after, onOpen }) {
   return new Promise((resolve) => {
     const inputs = {};
     const error = h('p.form-error', { role: 'alert' });
@@ -45,7 +46,7 @@ export function dialog({ title, message, fields = [], ok = 'OK', danger = false,
       return h('div.field', {}, h('label', { htmlFor: id }, f.label), input, f.hint ? h('small', {}, f.hint) : null);
     });
     const form = h('form', { method: 'dialog' },
-      h('h2', {}, title), message ? h('p', {}, message) : null, body ?? null, rows, error,
+      h('h2', {}, title), message ? h('p', {}, message) : null, body ?? null, rows, after ?? null, error,
       h('div.dialog-actions', {}, cancel ? h('button', { type: 'button', onclick: () => finish(null) }, typeof cancel === 'string' ? cancel : 'Cancel') : null, h(`button.primary${danger ? '.danger' : ''}`, { type: 'submit' }, ok)));
     const box = h(`dialog.modal${wide ? '.wide' : ''}`, { oncancel: (e) => { e.preventDefault(); finish(null); } }, form);
     const finish = (value) => { box.close(); box.remove(); resolve(value); };
@@ -90,4 +91,21 @@ export function debounce(fn, ms) {
   call.flush = () => { if (timer !== null) { clearTimeout(timer); run(); } };
   call.cancel = () => { clearTimeout(timer); timer = null; };
   return call;
+}
+
+/** Lets the person pick from a long list by typing a part of it. Resolves to the chosen ones, or null. */
+export function chooseFrom({ title, message, list = [], ok = 'OK', many = false }) {
+  if (!list.length) return dialog({ title, message, ok: 'OK', cancel: false }).then(() => null);
+  const chosen = new Set();
+  const search = h('input', { id: 'choose-search', type: 'search', placeholder: 'Search', autocomplete: 'off', spellcheck: false, 'aria-label': 'Search' });
+  const box = h('div.choose-list', { role: 'group', 'aria-label': title });
+  const draw = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = list.filter((x) => words.every((w) => x.toLowerCase().includes(w)));
+    if (!many && found.length && !found.some((x) => chosen.has(x))) { chosen.clear(); chosen.add(found[0]); }
+    box.replaceChildren(...(found.length ? found.slice(0, 300).map((x) => h('label', {}, h('input', { type: many ? 'checkbox' : 'radio', name: 'choose', value: x, checked: chosen.has(x), onchange: (e) => { if (!many) chosen.clear(); if (e.target.checked) chosen.add(x); else chosen.delete(x); } }), h('span', {}, x))) : [h('p.muted', {}, 'Nothing found.')]));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  return dialog({ title, message, ok, body: h('div.choose', {}, search, box), onOpen: () => search.focus(), check: () => (chosen.size ? '' : 'Choose one first.') }).then((r) => (r ? [...chosen] : null));
 }

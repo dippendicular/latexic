@@ -1,0 +1,11 @@
+{
+  "id": "claude",
+  "name": "Claude",
+  "version": "1.0.0",
+  "description": "Chat with Claude about your document, or let Claude Code work in the project's folder. Needs your own account at Anthropic.",
+  "permissions": ["ai", "read", "write", "link", "terminal"],
+  "lib": ["chat"],
+  "desktop": true,
+  "icon": "icon.svg",
+  "place": "side"
+}

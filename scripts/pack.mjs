@@ -23,16 +23,18 @@ if (process.platform !== 'win32') run('chmod', ['-R', 'a+rX', vendor]);
 const output = path.join(root, 'release', target);
 await rm(output, { recursive: true, force: true });
 await chmod(path.join(root, 'cli', 'latexic.sh'), 0o755);
+if (system === 'darwin') await chmod(path.join(root, 'node_modules', 'node-pty', 'prebuilds', target, 'spawn-helper'), 0o755);
 const { win, nsis, portable, ...shared } = pkg.build;
 await build({
   projectDir: root, publish: 'never',
   targets: (system === 'linux' ? Platform.LINUX : Platform.MAC).createTarget('dir', Arch[arch]),
+  // A list of files with only exclusions would mean everything else in this folder.
   config: {
     ...shared,
     directories: { output },
-    extraResources: [...shared.extraResources.filter((r) => r.to !== 'vendor'), { from: path.relative(root, vendor), to: 'vendor' }, { from: 'cli/latexic.sh', to: 'bin/latexic' }, { from: 'build/icon.png', to: 'icon.png' }],
-    linux: { icon: 'build/icon.png', executableName: 'latexic-app', category: 'Office' },
-    mac: { icon: 'build/icon.png', category: 'public.app-category.productivity', identity: null, darkModeSupport: true },
+    extraResources: [...shared.extraResources.filter((r) => r.to !== 'vendor'), { from: path.relative(root, vendor), to: 'vendor' }, { from: 'cli/latexic.sh', to: 'bin/latexic' }, { from: 'build/icon.png', to: 'icon.png' }, ...(system === 'darwin' ? [{ from: 'extensions', to: 'extensions' }] : [])],
+    linux: { extraFiles: [{ from: 'extensions', to: 'extensions' }], files: ['package.json', '!node_modules/node-pty/prebuilds/**'], icon: 'build/icon.png', executableName: 'latexic-app', category: 'Office' },
+    mac: { files: ['package.json', '!node_modules/node-pty/build/**', '!node_modules/node-pty/prebuilds/win32*/**'], icon: 'build/icon.png', category: 'public.app-category.productivity', identity: null, darkModeSupport: true },
   },
 });
 

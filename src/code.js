@@ -1,20 +1,31 @@
 // The LaTeX source editor.
 import { EditorState, Compartment } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, hoverTooltip, highlightWhitespace, highlightTrailingWhitespace, scrollPastEnd } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, toggleComment, selectAll } from '@codemirror/commands';
 import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, indentOnInput, indentUnit } from '@codemirror/language';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { python } from '@codemirror/legacy-modes/mode/python';
-import { javascript, json } from '@codemirror/legacy-modes/mode/javascript';
-import { c, cpp, java } from '@codemirror/legacy-modes/mode/clike';
+import { javascript, json, typescript } from '@codemirror/legacy-modes/mode/javascript';
+import { c, cpp, csharp, java, kotlin } from '@codemirror/legacy-modes/mode/clike';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { go } from '@codemirror/legacy-modes/mode/go';
+import { rust } from '@codemirror/legacy-modes/mode/rust';
+import { ruby } from '@codemirror/legacy-modes/mode/ruby';
+import { julia } from '@codemirror/legacy-modes/mode/julia';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
+import { yaml } from '@codemirror/legacy-modes/mode/yaml';
+import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { css } from '@codemirror/legacy-modes/mode/css';
+import { html, xml } from '@codemirror/legacy-modes/mode/xml';
+import { standardSQL } from '@codemirror/legacy-modes/mode/sql';
+import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, snippetCompletion, snippet } from '@codemirror/autocomplete';
-import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search';
+import { searchKeymap, highlightSelectionMatches, search, openSearchPanel, gotoLine } from '@codemirror/search';
 import { setDiagnostics, lintGutter } from '@codemirror/lint';
 import { tags as t } from '@lezer/highlight';
 
-const MODES = { py: python, js: javascript, mjs: javascript, cjs: javascript, json, c, h: c, cpp, cc: cpp, java, r, go, tex: stex, sty: stex, cls: stex, ltx: stex, bib: stex, tikz: stex };
+const MODES = { ts: typescript, tsx: typescript, jsx: javascript, rs: rust, rb: ruby, jl: julia, sh: shell, bash: shell, ps1: powerShell, yml: yaml, yaml, toml, css, html, xml, svg: xml, vue: html, sql: standardSQL, dockerfile: dockerFile, cs: csharp, kt: kotlin, php: c, py: python, js: javascript, mjs: javascript, cjs: javascript, json, c, h: c, cpp, cc: cpp, java, r, go, tex: stex, sty: stex, cls: stex, ltx: stex, bib: stex, tikz: stex };
 const colours = HighlightStyle.define([
   { tag: [t.tagName, t.keyword], color: 'var(--syn-command)' },
   { tag: [t.atom, t.number, t.special(t.variableName)], color: 'var(--syn-value)' },
@@ -23,6 +34,48 @@ const colours = HighlightStyle.define([
   { tag: [t.bracket], color: 'var(--syn-bracket)' },
   { tag: t.invalid, color: 'var(--error)' },
 ]);
+
+const languages = new Map();
+const languageFor = (name) => {
+  const mode = MODES[name.split(/[./]/).pop().toLowerCase()];
+  if (!mode) return [];
+  if (!languages.has(mode)) languages.set(mode, StreamLanguage.define(mode));
+  return languages.get(mode);
+};
+
+/** An editor for a piece of code inside something larger, such as a cell of a notebook. `keys` are extra key bindings. */
+export function createSmallEditor(parent, { doc, name, onChange, onFocus, keys = [], indent = 4 }) {
+  const view = new EditorView({ parent, state: EditorState.create({ doc, extensions: [
+    keymap.of([...keys, ...closeBracketsKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]), history(), drawSelection(), indentOnInput(), indentUnit.of(' '.repeat(indent)), EditorState.tabSize.of(indent), bracketMatching(), closeBrackets(), EditorView.lineWrapping,
+    syntaxHighlighting(colours), languageFor(name), EditorView.contentAttributes.of({ 'aria-label': 'Code of this cell' }),
+    EditorView.updateListener.of((u) => { if (u.docChanged) onChange(u.state.doc.toString()); if (u.focusChanged && u.view.hasFocus) onFocus?.(); }),
+  ] }) });
+  return view;
+}
+
+/** The editor for settings.json. `complete({ key, word })` lists what can be written; `key` is null where a name belongs. */
+export function createJsonEditor(parent, { doc, onChange, complete }) {
+  const source = (ctx) => {
+    const before = ctx.state.sliceDoc(ctx.state.doc.lineAt(ctx.pos).from, ctx.pos);
+    const value = /^\s*"([^"]+)"\s*:\s*([^,]*)$/.exec(before);
+    const word = value ? value[2] : /"?\w*$/.exec(before)[0];
+    if (!value && before.slice(0, before.length - word.length).trim() && !ctx.explicit) return null;
+    if (!word && !ctx.explicit) return null;
+    let to = ctx.pos;
+    if (/^"/.test(ctx.state.sliceDoc(to, to + 1)) && word.startsWith('"')) to++; // the quote that was closed by itself
+    return { from: ctx.pos - word.length, to, options: complete({ key: value?.[1] ?? null, text: ctx.state.doc.toString() }).map((o) => ({ ...o, apply: value ? o.label : `${o.label}: ${o.start}` })), validFor: /^["\w.-]*$/ };
+  };
+  const view = new EditorView({ parent, state: EditorState.create({ doc, extensions: [
+    keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]), history(), drawSelection(), indentOnInput(), indentUnit.of('  '), bracketMatching(), closeBrackets(), EditorView.lineWrapping, lineNumbers(), highlightActiveLine(), search({ top: true }),
+    lintGutter(), autocompletion({ override: [source], icons: false }), syntaxHighlighting(colours), languageFor('settings.json'), EditorView.contentAttributes.of({ 'aria-label': 'settings.json' }),
+    EditorView.updateListener.of((u) => { if (u.docChanged) onChange(u.state.doc.toString()); }),
+  ] }) });
+  return {
+    view,
+    mark: (list) => view.dispatch(setDiagnostics(view.state, list.map(({ at, end, message, severity }) => { const n = view.state.doc.length; const from = Math.min(at, n); return { from, to: Math.min(n, Math.max(from + 1, end ?? from + 1)), message, severity }; }))),
+    set: (text) => { if (view.state.doc.toString() !== text) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }); },
+  };
+}
 
 const command = (label, template, detail) => snippetCompletion(template, { label, detail, type: 'function' });
 const COMMANDS = [
@@ -73,13 +126,6 @@ const loadedKeys = {};
 
 export function createCodeEditor(parent, { onChange, getRefs, readOnly = false, onContext, onFiles, hover }) {
   const complete = completions(getRefs);
-  const languages = new Map();
-  const languageFor = (name) => {
-    const mode = MODES[name.split('.').pop().toLowerCase()];
-    if (!mode) return [];
-    if (!languages.has(mode)) languages.set(mode, StreamLanguage.define(mode));
-    return languages.get(mode);
-  };
   const inTex = () => path === null || /\.(tex|sty|cls|ltx|tikz)$/i.test(path);
   // What the settings can change, in the open file and in the others that were opened before.
   const chosen = new Compartment();
@@ -179,6 +225,17 @@ export function createCodeEditor(parent, { onChange, getRefs, readOnly = false, 
       view.dispatch({ changes: { from: a, to: old.length - b, insert: doc.slice(a, doc.length - b) } });
       return a;
     },
+    /** Runs a command from the menu. */
+    run(name) { view.focus(); ({ undo, redo, comment: toggleComment, all: selectAll, find: openSearchPanel, line: gotoLine })[name](view); },
+    /** The line of the cursor, from 1. */
+    line: () => view.state.doc.lineAt(view.state.selection.main.head).number,
+    /** Whether the cursor is between dollar signs, judged from its paragraph. */
+    inMath() {
+      const { from } = view.state.selection.main;
+      const before = view.state.sliceDoc(Math.max(0, from - 4000), from).split(/\n[ \t]*\n/).pop().replace(/\\[\\$]/g, '');
+      return (before.match(/\$/g)?.length ?? 0) % 2 === 1 || /\\begin\{(equation|align|gather|multline)\*?\}(?![\s\S]*\\end\{\1)/.test(before);
+    },
+    selection: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to),
     text: () => view.state.doc.toString().replace(/\n/g, eol),
     insert(text, block = false) {
       const { from, to } = view.state.selection.main;

@@ -16,7 +16,7 @@ export async function install() {
 
 function showUpdate(worker) {
   if (document.querySelector('.update')) return;
-  const notice = h('div.toast.update', { role: 'status' }, 'A new version of Latexic is ready.',
+  const notice = h('div.toast.update', { role: 'status' }, 'A new version of LaTeXic is ready.',
     h('button', { type: 'button', id: 'update-now', onclick: () => worker.postMessage('use-new-version') }, 'Reload'),
     h('button', { type: 'button', onclick: () => notice.remove() }, 'Later'));
   document.body.append(notice);

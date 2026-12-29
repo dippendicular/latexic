@@ -1,7 +1,8 @@
 # Latexic for the browser:       docker compose up
 # Linux and Mac desktop files:   docker build --target packages --output release .
 FROM node:22-bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fontconfig zip && rm -rf /var/lib/apt/lists/*
+# The compiler is for the terminal of the desktop app.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fontconfig zip python3 make g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 LATEXIC_JOBS=2
 COPY package.json package-lock.json ./
@@ -22,6 +23,7 @@ COPY scripts ./scripts
 COPY public ./public
 COPY src ./src
 COPY server ./server
+COPY extensions ./extensions
 RUN npm run build
 
 # Packages the desktop app. Mac apps are signed without an identity, which needs no certificate.
@@ -39,7 +41,7 @@ FROM scratch AS packages
 COPY --from=pack /app/release/*.run /app/release/*.zip /
 
 FROM build AS production
-RUN npm prune --omit=dev
+RUN npm prune --omit=dev --omit=optional
 
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core fonts-liberation && rm -rf /var/lib/apt/lists/*
@@ -51,6 +53,7 @@ COPY --from=production /app/engine ./engine
 COPY --from=production /app/vendor ./vendor
 COPY --from=production /app/dist ./dist
 COPY --from=production /app/server ./server
+COPY --from=production /app/extensions ./extensions
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data

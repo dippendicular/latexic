@@ -45,7 +45,7 @@ async function one(t) {
   console.log(`ok   ${t.id}`);
 }
 
-const queue = TEMPLATES.filter((t) => t.id !== 'blank' && (!ids.length || ids.includes(t.id)));
+const queue = TEMPLATES.filter((t) => t.id !== 'blank' && !t.code && (!ids.length || ids.includes(t.id)));
 await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); }));
 await rm(work, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

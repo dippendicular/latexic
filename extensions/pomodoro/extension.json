@@ -1,0 +1,11 @@
+{
+  "id": "pomodoro",
+  "name": "Pomodoro",
+  "version": "1.0.0",
+  "description": "Work in blocks, with breaks in between, and reminders to drink water.",
+  "permissions": [
+    "notify"
+  ],
+  "icon": "icon.svg",
+  "place": "side"
+}

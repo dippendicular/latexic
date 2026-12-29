@@ -13,6 +13,7 @@ import { parseDocument } from './latex/parse.js';
 import { serializeDocument } from './latex/serialize.js';
 import { outline } from './outline.js';
 import { detectMain, encode, isTex } from './project.js';
+import { createKernels } from './kernel.mjs';
 import { createRunner } from './runner.mjs';
 import { readSync } from './synctex.js';
 import { CATEGORIES, TEMPLATES } from './templates.js';
@@ -33,6 +34,11 @@ function findVendor(dataDir) {
 }
 
 const SKIP = /^(node_modules|__pycache__|\..*)$/i;
+const HUGE = 50e6;
+/** Whether a folder only holds what a tool made or downloaded, such as a Python environment or Rust's build folder. */
+export const isMade = (dir) => existsSync(path.join(dir, 'pyvenv.cfg')) || existsSync(path.join(dir, 'CACHEDIR.TAG'));
+/** Files that stay where they are without being part of the project here, such as data sets. */
+export const isHuge = (name, size) => size > HUGE && !/\.(png|jpe?g|svg|pdf|eps|tex|bib)$/i.test(name);
 /** Reads a folder as { path: bytes }, leaving out hidden folders and names a project cannot hold. */
 export async function readFolder(dir, { except = null } = {}) {
   const files = {};
@@ -41,10 +47,12 @@ export async function readFolder(dir, { except = null } = {}) {
     for (const e of await readdir(folder, { withFileTypes: true })) {
       if (SKIP.test(e.name)) continue;
       const full = path.join(folder, e.name);
-      if (e.isDirectory()) { await visit(full); continue; }
+      if (e.isDirectory()) { if (!isMade(full)) await visit(full); continue; }
       const name = safePath(path.relative(dir, full));
       if (!e.isFile() || !name || full === except) continue;
-      total += (await stat(full)).size;
+      const { size } = await stat(full);
+      if (isHuge(name, size)) continue;
+      total += size;
       if (total > MAX_TOTAL) throw new InputError(`${dir} holds more than 300 MB. Put the document in a folder of its own.`);
       files[name] = new Uint8Array(await readFile(full));
     }
@@ -91,7 +99,7 @@ export async function loadProject(target, { main, except } = {}) {
  */
 export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendor(dataDir), shared = true, timeLimit, runPrograms = false } = {}) {
   const compiler = createCompiler({ vendorDir, dataDir, shared, timeLimit });
-  const programs = runPrograms ? createRunner({ dataDir }) : null;
+  const programs = runPrograms ? Object.assign(createRunner({ dataDir }), { kernels: createKernels({ dataDir }) }) : null;
   let fetching = null;
 
   /** Downloads the TeX programs if they are missing. Compiling does this by itself. */
@@ -107,7 +115,7 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
    * `timeLimit` can shorten the engine's own limit for this compile.
    * Mistakes in the document do not throw; they are in `problems`.
    */
-  async function compile({ files: given, path: from, main: wanted, id, onProgress = () => {}, onPreview, signal, timeLimit: shorter }) {
+  async function compile({ files: given, path: from, main: wanted, id, onProgress = () => {}, onPreview, onStep, signal, timeLimit: shorter }) {
     if (!given && !from) throw new InputError('Give either files or a path.');
     signal?.throwIfAborted();
     const { files, main } = given ? prepareProject(given, wanted) : await loadProject(from, { main: wanted });
@@ -115,7 +123,7 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
     signal?.throwIfAborted();
     const key = id ?? randomUUID();
     const stop = () => compiler.cancel(key);
-    const work = compiler.compile({ id: key, files, main, onProgress, onPreview, timeLimit: shorter });
+    const work = compiler.compile({ id: key, files, main, onProgress, onPreview, onStep, timeLimit: shorter, keep: id !== undefined });
     signal?.addEventListener('abort', stop, { once: true });
     try {
       const r = await work;
@@ -141,6 +149,7 @@ export function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendo
     async close() {
       compiler.cancelAll();
       programs?.stopAll();
+      programs?.kernels.stopAll();
       await compiler.dispose();
     },
   };

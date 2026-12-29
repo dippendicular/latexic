@@ -10,6 +10,6 @@
 !public
 !cli
 !electron
+!extensions
 !build/icon.png
 public/vendor
-public/latexic_*.png

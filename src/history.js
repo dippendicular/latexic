@@ -51,11 +51,18 @@ const when = (t) => {
   return day(t) === day(Date.now()) ? `Today, ${time}` : day(t) === day(Date.now() - 86400000) ? `Yesterday, ${time}` : `${d.toLocaleDateString([], { dateStyle: 'medium' })}, ${time}`;
 };
 
+const rowText = (v) => [h('strong', {}, v.name || when(v.time)), h('span', {}, `${v.name ? `${when(v.time)}, ` : ''}${v.kind === 'manual' ? 'saved by you' : 'saved automatically'}`)];
+/** The versions of a project, newest first, as rows that call `open(id)`. */
+export async function versionRows(project, open) {
+  await queue;
+  return (await (await folder.placeOf(project)).list()).map((v) => h('button.version', { type: 'button', 'data-version': v.id, onclick: () => open(v.id) }, ...rowText(v)));
+}
+
 /**
- * Shows the history. Resolves to null, or { action: 'all', files, main, label } or
+ * Shows the history. `first` is the version to show first. Resolves to null, or { action: 'all', files, main, label } or
  * { action: 'file', path, bytes, label } or { action: 'copy', files, main, label }.
  */
-export async function showHistory(project) {
+export async function showHistory(project, first = null) {
   await queue;
   const store = await folder.placeOf(project);
   const versions = await store.list();
@@ -105,10 +112,9 @@ export async function showHistory(project) {
         paths.length ? h('button.primary', { type: 'button', id: 'restore-all', onclick: () => done({ action: 'all', files, main: v.main, label }) }, 'Restore this version') : null,
         h('button', { type: 'button', id: 'open-copy', onclick: () => done({ action: 'copy', files, main: v.main, label }) }, 'Open as a new project')));
   }
-  const rowText = (v) => [h('strong', {}, v.name || when(v.time)), h('span', {}, `${v.name ? `${when(v.time)}, ` : ''}${v.kind === 'manual' ? 'saved by you' : 'saved automatically'}`)];
   list.append(...versions.map((v) => { const row = h('button.version', { type: 'button', role: 'option', onclick: () => select(v, row) }, ...rowText(v)); return row; }));
-  const where = h('p.history-place', {}, inFolder(project.id) ? 'Kept in the ".latexic" folder of this project.' : 'Kept inside Latexic on this device.',
+  const where = h('p.history-place', {}, inFolder(project.id) ? 'Kept in the ".latexic" folder of this project.' : 'Kept inside LaTeXic on this device.',
     disk.desktop ? h('button.quiet', { type: 'button', onclick: () => disk.reveal(project.id) }, 'Show folder') : null);
-  await dialog({ title: 'Version history', ok: 'Close', cancel: false, wide: true, body: [where, h('div.history', {}, list, detail)], onOpen: () => list.firstChild?.click() });
+  await dialog({ title: 'Version history', ok: 'Close', cancel: false, wide: true, body: [where, h('div.history', {}, list, detail)], onOpen: () => (list.children[versions.findIndex((v) => v.id === first)] ?? list.firstChild)?.click() });
   return result;
 }

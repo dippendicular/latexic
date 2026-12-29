@@ -41,11 +41,11 @@ export async function prepareMedia(file) {
 }
 
 /** Shows images before adding them. Resolves to the ones to add, with caption, width and insert set. */
-export async function mediaSheet(items, { canInsert, insert, existing }) {
+export async function mediaSheet(items, { canInsert, insert, existing, caption: words = '' }) {
   const rows = items.map((it, i) => {
     it.replaces = existing(it.name);
     const width = h('input', { id: `m-width-${i}`, type: 'range', min: 10, max: 100, step: 5, value: 80 });
-    const caption = h('input', { id: `m-caption-${i}`, type: 'text', autocomplete: 'off', placeholder: 'Optional' });
+    const caption = h('input', { id: `m-caption-${i}`, type: 'text', autocomplete: 'off', placeholder: 'Optional', value: words });
     const img = it.url ? h('img', { src: it.url, alt: '' }) : h('div.n-missing', {}, 'No preview');
     const out = h('output', {}, '80%');
     width.addEventListener('input', () => { out.textContent = `${width.value}%`; img.style.width = `${width.value}%`; });

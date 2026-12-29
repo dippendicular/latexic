@@ -1,6 +1,7 @@
 // Running the project's programs, and the window for tools and packages.
 import { unzipSync } from 'fflate';
 import { h, dialog, toast } from './ui.js';
+import { api, getJson, stream } from './api.js';
 
 export const isRunnable = (p) => /\.(py|js|mjs|cjs|c|cpp|cc|java|r|go)$/i.test(p ?? '');
 const POPULAR = {
@@ -10,33 +11,13 @@ const POPULAR = {
 // Packages whose import name is different.
 const PIP_NAMES = { sklearn: 'scikit-learn', PIL: 'pillow', cv2: 'opencv-python', bs4: 'beautifulsoup4', yaml: 'pyyaml', skimage: 'scikit-image', docx: 'python-docx', dateutil: 'python-dateutil' };
 
-const post = (url, body) => fetch(url, { method: 'POST', body: body instanceof Uint8Array ? body : JSON.stringify(body) });
+const output = (onOutput) => (m) => { if (m.type === 'out') onOutput(m.text); };
 
-/** Sends a request that is answered line by line. Resolves to its final message. */
-async function stream(url, body, onOutput) {
-  let res;
-  try { res = await post(url, body); } catch { throw new Error('The Latexic server cannot be reached.'); }
-  if (!res.ok) throw new Error(await res.text());
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let rest = '';
-  let end = null;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    const lines = (rest + value).split('\n');
-    rest = lines.pop();
-    for (const l of lines) { const m = JSON.parse(l); if (m.type === 'out') onOutput(m.text); else end = m; }
-  }
-  if (!end) throw new Error('The connection ended before the program did.');
-  if (end.error) throw new Error(end.error);
-  return end;
-}
-
-export const stopJob = (id) => post('/api/stop', { id }).catch(() => {});
+export const stopJob = (id) => api('stop', { body: { id } }).catch(() => {});
 
 /** Runs one file. Resolves to { code, stopped, seconds, files } where files are new or changed ones. */
 export async function runFile(id, main, zip, onOutput) {
-  const r = await stream(`/api/run?${new URLSearchParams({ id, main })}`, zip, onOutput);
+  const r = await stream(`run?${new URLSearchParams({ id, main })}`, zip, output(onOutput));
   return { ...r, files: r.files ? unzipSync(Uint8Array.from(atob(r.files), (c) => c.charCodeAt(0))) : {} };
 }
 
@@ -61,7 +42,7 @@ export async function showTools(wanted = null) {
     log.textContent = `Installing ${label}\n`;
     for (const b of body.querySelectorAll('button, input')) b.disabled = true;
     try {
-      const r = await stream('/api/install', { id: busy, kind, names }, (t) => { log.append(t.replace(/[^\n]*\r(?!\n)/g, '')); log.scrollTop = log.scrollHeight; });
+      const r = await stream('install', { id: busy, kind, names }, output((t) => { log.append(t.replace(/[^\n]*\r(?!\n)/g, '')); log.scrollTop = log.scrollHeight; }));
       log.append(r.code === 0 ? `\n${label} is installed.` : `\n${label} was not installed.`);
     } catch (e) { log.append(`\n${e.message}`); }
     log.scrollTop = log.scrollHeight;
@@ -71,7 +52,7 @@ export async function showTools(wanted = null) {
 
   async function draw() {
     let s;
-    try { s = await fetch('/api/tools').then((r) => r.json()); } catch { body.replaceChildren(h('p', {}, 'The list of tools could not be read.')); return; }
+    try { s = await getJson('tools'); } catch { body.replaceChildren(h('p', {}, 'The list of tools could not be read.')); return; }
     const packages = (kind, title, command) => {
       const have = s.packages[kind];
       const names = new Set(have.map((p) => p.split(' ')[0].toLowerCase()));

@@ -71,7 +71,7 @@ Sum up what was found and what comes next.
 const paper = (source) => ({ 'main.tex': source, 'references.bib': BIB });
 const only = (source) => ({ 'main.tex': source });
 
-export const CATEGORIES = ['Papers', 'Resume and letters', 'Study and reports', 'Slides and more'];
+export const CATEGORIES = ['Papers', 'Resume and letters', 'Study and reports', 'Slides and more', 'Code'];
 
 export const TEMPLATES = [
   /* ---------- papers ---------- */
@@ -730,4 +730,49 @@ Bank, account name and account number
 
 \end{document}
 `) },
+  /* ---------- code: `code` is what the picture shows ---------- */
+  { id: 'notebook', category: 'Code', name: 'Jupyter notebook', about: 'Python cells, text and plots', code: "In [1]:\nimport numpy as np\nimport matplotlib\n  .pyplot as plt\n\nx = np.linspace(0, 6)\nplt.plot(x, np.sin(x))", files: {
+    'notebook.ipynb': `${JSON.stringify({ cells: [
+      { cell_type: 'markdown', id: 'intro', metadata: {}, source: ['# My notebook\n', '\n', 'Double-click to change this text. Formulas work too: $e^{i\\pi} + 1 = 0$.'] },
+      { cell_type: 'code', execution_count: null, id: 'plot', metadata: {}, outputs: [], source: ['import numpy as np\n', 'import matplotlib.pyplot as plt\n', '\n', 'x = np.linspace(0, 6, 200)\n', 'plt.plot(x, np.sin(x))\n', 'plt.savefig("figure.pdf")'] },
+    ], metadata: { kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' } }, nbformat: 4, nbformat_minor: 5 }, null, 1)}\n`,
+    'requirements.txt': 'numpy\nmatplotlib\npandas\n',
+  } },
+  { id: 'paper-notebook', category: 'Code', name: 'Paper with analysis', about: 'A notebook makes the figures of the paper', code: "paper/\n  main.tex\n  references.bib\nanalysis/\n  figures.ipynb\n  requirements.txt\n\nplt.savefig(\n  '../figures/a.pdf')", files: {
+    'main.tex': String.raw`\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\title{Paper with analysis}
+\author{Your name}
+
+\begin{document}
+\maketitle
+
+\section{Results}
+Run the notebook \texttt{analysis/figures.ipynb}. Its picture then appears here.
+
+\IfFileExists{figures/waves.pdf}{%
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/waves.pdf}
+  \caption{Made by the notebook}
+  \label{fig:waves}
+\end{figure}}{}
+
+\end{document}
+`,
+    'analysis/requirements.txt': 'numpy\nmatplotlib\n',
+    'analysis/figures.ipynb': `${JSON.stringify({ cells: [{ cell_type: 'code', execution_count: null, id: 'waves', metadata: {}, outputs: [], source: ['from pathlib import Path\n', 'import numpy as np\n', 'import matplotlib.pyplot as plt\n', '\n', 'x = np.linspace(0, 12, 400)\n', 'fig, ax = plt.subplots(figsize=(6, 3))\n', 'ax.plot(x, np.sin(x) * np.exp(-x / 6))\n', 'Path("../figures").mkdir(exist_ok=True)\n', 'fig.savefig("../figures/waves.pdf", bbox_inches="tight")'] }], metadata: { kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' } }, nbformat: 4, nbformat_minor: 5 }, null, 1)}\n`,
+  } },
+  { id: 'fastapi', category: 'Code', name: 'FastAPI', about: 'A web API in Python', code: "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get('/')\ndef hello():\n  return {'hello':\n          'world'}", files: {
+    'main.py': 'from fastapi import FastAPI\n\napp = FastAPI(title="My API")\n\n\n@app.get("/")\ndef hello(name: str = "world"):\n    return {"hello": name}\n',
+    'requirements.txt': 'fastapi\nuvicorn\n',
+  } },
+  { id: 'python', category: 'Code', name: 'Python program', about: 'One script and its packages', code: "def main():\n  print('Hello')\n\n\nif __name__ ==\n    '__main__':\n  main()", files: { 'main.py': 'def main():\n    print("Hello from Latexic")\n\n\nif __name__ == "__main__":\n    main()\n' } },
+  { id: 'node', category: 'Code', name: 'Node.js server', about: 'JavaScript without any packages', code: "import { createServer }\n  from 'node:http';\n\ncreateServer(\n  (req, res) =>\n    res.end('Hello')\n).listen(3000);", files: {
+    'package.json': '{\n  "name": "my-server",\n  "private": true,\n  "type": "module",\n  "scripts": { "dev": "node --watch server.js" }\n}\n',
+    'server.js': "import { createServer } from 'node:http';\n\ncreateServer((request, response) => {\n  response.setHeader('content-type', 'application/json');\n  response.end(JSON.stringify({ hello: 'world', path: request.url }));\n}).listen(3000, () => console.log('http://localhost:3000'));\n",
+  } },
 ];

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The command line version: the same engine, templates and checks as the app, on files in ordinary folders.
 import { existsSync, readFileSync, watch as watchFolder } from 'node:fs';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CATEGORIES, InputError as Usage, TEMPLATES, checkCitations, createEngine, loadProject, readFolder } from './index.mjs';
@@ -57,7 +57,7 @@ async function compileOnce(target, o) {
   const p = await load(target, o);
   const progress = process.stderr.isTTY && !o.json;
   const clear = () => { if (progress) process.stderr.write('\r\x1b[K'); };
-  const r = await getEngine().compile({ id: 'cli', files: p.files, main: p.main, onProgress: (m) => { clear(); if (progress) process.stderr.write(m.slice(0, 78)); } });
+  const r = await getEngine().compile({ id: 'cli', files: p.files, main: p.main, onProgress: (m, percent) => { clear(); if (progress) process.stderr.write(`${percent === undefined ? '' : `${percent}% `}${m}`.slice(0, 78)); } });
   clear();
   if (r.cancelled) return 1;
   if (r.pdf) {

@@ -1,0 +1,12 @@
+{
+  "id": "words",
+  "name": "Word count",
+  "version": "1.0.0",
+  "description": "Counts the words of the document, and what you wrote today towards a goal.",
+  "permissions": [
+    "read"
+  ],
+  "enabled": false,
+  "icon": "icon.svg",
+  "place": "side"
+}

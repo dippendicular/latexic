@@ -22,5 +22,6 @@ test('old automatic versions thin out but saved ones stay', () => {
   const v = Array.from({ length: 100 }, (_, i) => ({ id: i, kind: i === 0 ? 'manual' : 'auto', time: i * 3600000 }));
   const gone = expired(v, 10).map((x) => x.id);
   assert.ok(!gone.includes(0) && !gone.includes(99) && !gone.includes(90));
-  assert.equal(100 - gone.length, 1 + 10 + 4);
+  // The saved one, the newest ten, one an hour for two days, then one a day.
+  assert.equal(100 - gone.length, 1 + 10 + 38 + 3);
 });

@@ -1,0 +1,12 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "version": "1.0.0",
+  "description": "Opens OpenAI's Codex in a terminal, in the folder of the project. It works when you ask it to, and needs your own account.",
+  "permissions": [
+    "terminal"
+  ],
+  "desktop": true,
+  "icon": "icon.svg",
+  "place": "side"
+}

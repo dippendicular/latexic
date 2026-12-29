@@ -15,7 +15,7 @@ The package is not on npm yet. In this repository, make a file you can install a
 
 ```sh
 npm pack -w latexic-engine
-npm install /path/to/latexic-engine-0.3.0.tgz
+npm install /path/to/latexic-engine-0.4.0.tgz
 ```
 
 ## From Node (and Electron)
@@ -98,7 +98,7 @@ To answer the same requests inside your own server, use `createApi(engine, { key
 The Latexic image answers these requests when it has a key:
 
 ```sh
-docker run -p 127.0.0.1:4680:4680 -e LATEXIC_API_KEY=choose-a-long-key latexic:0.3.0
+docker run -p 127.0.0.1:4680:4680 -e LATEXIC_API_KEY=choose-a-long-key latexic:0.4.0
 ```
 
 The web app is on the same port and has no sign-in, so keep that port private.

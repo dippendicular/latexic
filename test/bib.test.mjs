@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEntry, checkOnline, closestKey, doiOf, findCites, parseBib, plain, similarity } from '../engine/bib.js';
+import { checkEntry, checkOnline, closestKey, doiOf, findCites, parseBib, plain, scholarUrl, similarity } from '../engine/bib.js';
 
 test('reads entries, strings, joins and nested braces', () => {
   const { entries, errors } = parseBib('@string{acm = "ACM Press"}\n% note\n@Article{a1, author = {A {B} C and D}, title="The {\\TeX} \\"{o}",\n journal = acm # " J", year = 1999, month = jan,}\n@book(b2, title={X})\n');
@@ -50,4 +50,19 @@ test('online check compares with the published record', async () => {
   assert.equal(levels(await checkOnline(entry('@article{k,title={T},doi={10.1093/none}}'), reply(null, 404))), 'bad');
   assert.equal((await checkOnline(entry('@article{k,author={Knuth, D},title={Literate Programming},year=1984}'), reply({ message: { items: [work] } }))).doi, '10.1/x');
   assert.equal(levels(await checkOnline(entry('@book{k,title={My unknown book}}'), reply({ message: { items: [work] } }))), 'warn');
+});
+
+test('asks OpenAlex when Crossref does not have the work', async () => {
+  const entry = (s) => parseBib(s).entries[0];
+  const paper = entry('@inproceedings{m,author={McMahan, H. Brendan and Moore, Eider},title={Communication-Efficient Learning of Deep Networks from Decentralized Data},year=2017}');
+  const work = { display_name: 'Communication-Efficient Learning of Deep Networks from Decentralized Data', publication_year: 2016, doi: 'https://doi.org/10.48550/arxiv.1602.05629', authorships: [{ author: { display_name: 'H. Brendan McMahan' } }] };
+  const get = (crossref, results) => async (url) => (url.includes('crossref') ? { ok: crossref === 200, status: crossref, json: async () => ({ message: { items: [] } }) } : { ok: !!results, status: results ? 200 : 503, json: async () => ({ results }) });
+  const r = await checkOnline(paper, get(200, [work]));
+  assert.equal(r.items.map((i) => i.level).join(), 'ok,ok,ok,ok');
+  assert.match(r.items[0].text, /OpenAlex/);
+  assert.equal(r.doi, undefined, 'the DOI of a preprint is not suggested');
+  assert.match((await checkOnline(paper, get(503, [work]))).items[0].text, /OpenAlex/, 'one failing index does not stop the other');
+  assert.equal((await checkOnline(paper, get(200, [{ ...work, authorships: [{ author: { display_name: 'Someone Else' } }] }]))).items[0].level, 'warn');
+  await assert.rejects(checkOnline(paper, get(503, null)), /error \(503\)/);
+  assert.match(scholarUrl(paper.fields), /^https:\/\/scholar\.google\.com\/scholar\?q=communication\+efficient.*mcmahan$/);
 });

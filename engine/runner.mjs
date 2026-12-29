@@ -21,6 +21,14 @@ export const TOOLS = {
   java: { name: 'Java', exe: 'javac', version: ['-version'], winget: 'EclipseAdoptium.Temurin.21.JDK', extensions: ['java'] },
   r: { name: 'R', exe: 'Rscript', version: ['--version'], winget: 'RProject.R', extensions: ['r'] },
   go: { name: 'Go', exe: 'go', version: ['version'], winget: 'GoLang.Go', extensions: ['go'] },
+  rust: { name: 'Rust', exe: 'cargo', version: ['--version'], winget: 'Rustlang.Rustup', extensions: [] },
+  dotnet: { name: '.NET', exe: 'dotnet', version: ['--version'], winget: 'Microsoft.DotNet.SDK.9', extensions: [] },
+  php: { name: 'PHP', exe: 'php', version: ['--version'], winget: 'PHP.PHP.8.4', extensions: ['php'] },
+  ruby: { name: 'Ruby', exe: 'ruby', version: ['--version'], winget: 'RubyInstallerTeam.Ruby.3.4', extensions: ['rb'] },
+  julia: { name: 'Julia', exe: 'julia', version: ['--version'], winget: 'Julialang.Julia', extensions: ['jl'] },
+  cmake: { name: 'CMake', exe: 'cmake', version: ['--version'], winget: 'Kitware.CMake', extensions: [] },
+  bun: { name: 'Bun', exe: 'bun', version: ['--version'], winget: 'Oven-sh.Bun', extensions: [] },
+  docker: { name: 'Docker', exe: 'docker', version: ['--version'], winget: 'Docker.DockerDesktop', extensions: [] },
 };
 export const toolFor = (file) => Object.keys(TOOLS).find((t) => TOOLS[t].extensions.includes(file.split('.').pop().toLowerCase())) ?? null;
 // A package name with an optional version, never something pip or npm could read as an option or address.
@@ -146,6 +154,30 @@ export function createRunner({ dataDir }) {
     } finally { if (jobs.get(id) === job) jobs.delete(id); }
   }
 
+  /** The full path of a program on the PATH, or null. */
+  async function which(name) {
+    for (const dir of (await currentPath()).split(path.delimiter)) for (const end of WIN ? ['.exe', '.cmd', '.bat'] : ['']) if (await exists(path.join(dir, name + end))) return path.join(dir, name + end);
+    return null;
+  }
+  /** Runs one step of setting a project up, in its folder. `args[0]` is a full path, or the name of a program. */
+  async function step({ id, cwd, args: [file, ...args] }, onOutput) {
+    const job = begin(id);
+    try {
+      const env = { ...process.env, PATH: await currentPath(), PYTHONUTF8: '1' };
+      delete env.Path;
+      delete env.ELECTRON_RUN_AS_NODE;
+      const full = path.isAbsolute(file) ? file : await which(file);
+      if (!full) throw new Error(`"${file}" is not installed on this computer.`);
+      // npm is a script, which is started through Node to avoid a shell in between.
+      if (/^npm$/.test(file)) { const nodeExe = (await detect()).node; if (!nodeExe) throw missing('node'); return await launch(job, nodeExe.path, [path.join(path.dirname(nodeExe.path), WIN ? '' : '../lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), ...args], { cwd, env }, onOutput); }
+      if (/\.(cmd|bat)$/i.test(full)) {
+        if (args.some((a) => /[&|<>^%"!\r\n]/.test(a))) throw new Error('This step cannot be run safely.');
+        return await launch(job, process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${full}" ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}"`], { cwd, env, windowsVerbatimArguments: true }, onOutput);
+      }
+      return await launch(job, full, args, { cwd, env }, onOutput);
+    } finally { if (jobs.get(id) === job) jobs.delete(id); }
+  }
+
   /** Runs one file of a project. Resolves to { code, files, stopped, seconds } where files are new or changed. */
   async function run({ id, files, main }, onOutput) {
     const names = Object.keys(files);
@@ -206,5 +238,5 @@ export function createRunner({ dataDir }) {
     }
   }
 
-  return { status, install, run, stop: (id) => jobs.get(id)?.stop(), stopAll: () => { for (const j of jobs.values()) j.stop(); }, zip: (f) => Buffer.from(writeZip(f, 0)) };
+  return { status, install, run, step, detect, currentPath, venvPython, stopped: (id) => !jobs.has(id), stop: (id) => jobs.get(id)?.stop(), stopAll: () => { for (const j of jobs.values()) j.stop(); }, zip: (f) => Buffer.from(writeZip(f, 0)) };
 }

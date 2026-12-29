@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Extension</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px 16px 18px; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--raised); border: 1px solid var(--edge); border-radius: 8px; padding: 5px 13px; min-height: 32px; font-weight: 500; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--raised-hover); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--fill); border-color: transparent; color: var(--on-fill); font-weight: 600; }
+  button.quiet { background: none; border-color: transparent; color: var(--accent); padding: 3px 8px; min-height: 28px; }
+  input, select, textarea { font: inherit; color: inherit; background: var(--sunk); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 9px; }
+  input[type=checkbox] { accent-color: var(--fill); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<script>
+// The far side of src/extensions.js. This page has an origin of its own and cannot reach the app except through one message port.
+addEventListener('message', function start(e) {
+  if (e.source !== parent || !e.ports[0]) return;
+  removeEventListener('message', start);
+  const port = e.ports[0];
+  const waiting = new Map();
+  const listeners = {};
+  const commands = new Map();
+  const hearing = new Map(); // what an AI service says while it answers
+  let count = 0;
+  const call = (method, ...args) => new Promise((resolve, reject) => { const id = ++count; waiting.set(id, { resolve, reject }); port.postMessage({ id, method, args }); });
+  const farewells = [];
+  const report = (x) => port.postMessage({ failed: String(x?.message ?? x) });
+  const colours = (list) => { for (const [k, v] of Object.entries(list)) document.documentElement.style.setProperty(k, v); document.documentElement.style.colorScheme = list['--dark'] === '1' ? 'dark' : 'light'; };
+  window.latexic = Object.freeze({
+    manifest: e.data.manifest,
+    apiVersion: e.data.api,
+    /** Whether something was allowed, such as latexic.can('network'). */
+    can: (permission) => e.data.permissions.includes(permission),
+    onDispose(fn) { farewells.push(fn); },
+    on(name, fn) { (listeners[name] ??= []).push(fn); },
+    command(id, title, run) { commands.set(id, run); return call('command', id, title); },
+    status: (text, title) => call('status', text, title),
+    notify: (title, text) => call('notify', title, text),
+    problems: (list) => call('problems', list),
+    goto: (file, line) => call('goto', file, line),
+    panel: Object.freeze({ open: () => call('panel', true), close: () => call('panel', false) }),
+    storage: Object.freeze({ get: (key) => call('get', key), set: (key, value) => call('set', key, value) }),
+    files: Object.freeze({ list: () => call('files'), read: (path) => call('read', path), write: (path, text) => call('write', path, text) }),
+    document: () => call('document'),
+    insert: (text) => call('insert', text),
+    terminal: (command, title) => call('terminal', command, title),
+    image: (name, bytes, options) => call('image', name, bytes, options),
+    ai: Object.freeze({
+      status: (provider) => call('aiStatus', provider), setKey: (provider) => call('aiKey', provider), stop: (id) => call('aiStop', id),
+      ask({ id = crypto.randomUUID(), ...question }, onText) { hearing.set(id, onText); return call('aiAsk', { id, ...question }).finally(() => hearing.delete(id)); },
+      pull({ id = crypto.randomUUID(), ...what }, onProgress) { hearing.set(id, onProgress); return call('aiPull', { id, ...what }).finally(() => hearing.delete(id)); },
+    }),
+    openLink: (url) => call('openLink', url),
+    async fetch(url, options) { const r = await call('fetch', url, options); return Object.freeze({ ...r, ok: r.status >= 200 && r.status < 300, json: () => JSON.parse(r.text) }); },
+    git: Object.freeze(Object.fromEntries(['status', 'init', 'diff', 'log', 'show', 'stage', 'unstage', 'commit', 'push', 'pull', 'branch', 'switch'].map((what) => [what, (args) => call('git', what, args)]))),
+  });
+  port.onmessage = ({ data: m }) => {
+    if (m.reply) { const w = waiting.get(m.reply); waiting.delete(m.reply); if (m.error) w?.reject(new Error(m.error)); else w?.resolve(m.value); return; }
+    if (m.event === 'ai') { hearing.get(m.value.id)?.(m.value.text ?? m.value); return; }
+    if (m.event === 'ping') { port.postMessage({ pong: true }); return; }
+    // It is being switched off: everybody gets to finish, then the page goes.
+    if (m.event === 'dispose') { Promise.allSettled(farewells.map(async (fn) => fn())).then((all) => { for (const r of all) if (r.reason) report(r.reason); port.postMessage({ disposed: true }); }); return; }
+    if (m.event === 'theme') colours(m.value);
+    if (m.event === 'command') { Promise.resolve().then(() => commands.get(m.value)?.()).catch(report); return; }
+    for (const fn of listeners[m.event] ?? []) Promise.resolve().then(() => fn(m.value)).catch(report);
+  };
+  addEventListener('error', (x) => port.postMessage({ failed: x.message }));
+  addEventListener('unhandledrejection', (x) => port.postMessage({ failed: String(x.reason?.message ?? x.reason) }));
+  colours(e.data.theme);
+  const script = document.createElement('script');
+  script.textContent = e.data.code;
+  document.body.append(script);
+});
+</script>
+</body>
+</html>

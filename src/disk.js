@@ -1,11 +1,12 @@
 // Projects of the desktop app, which are ordinary folders. The browser version keeps them in store.js instead.
 import { readZip, writeZip } from 'latexic-engine/archive.mjs';
+import { api } from './api.js';
 
 export const desktop = location.protocol === 'app:';
 const INFO = 'latexic-info.json';
 
 async function ask(op, params = {}, body) {
-  const res = await fetch(`/api/disk?${new URLSearchParams({ op, ...params })}`, { method: 'POST', body });
+  const res = await api(`disk?${new URLSearchParams({ op, ...params })}`, { method: 'POST', body });
   if (!res.ok) throw new DOMException(await res.text(), res.status === 404 ? 'NotFoundError' : 'OperationError');
   return res;
 }

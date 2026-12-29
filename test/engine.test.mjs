@@ -44,7 +44,7 @@ test('can be cancelled, and keeps to its time limit', async () => {
 test('citations and outline work without the TeX engine', async () => {
   const r = await checkCitations({ 'a.tex': Buffer.from(DOC('\\cite{x,y}')), 'r.bib': Buffer.from('@misc{x, title={T}}\n@misc{z, title={U}}') });
   assert.deepEqual([r.ok, r.citations.map((c) => c.missing), r.unused], [false, [false, true], ['z']]);
-  assert.deepEqual(outline('\\section{A}\n\\subsection{B}'), [{ level: 0, title: 'A', line: 1 }, { level: 1, title: 'B', line: 2 }]);
+  assert.deepEqual(outline('\\section{A}\n\\subsection{B}'), [{ level: 0, title: 'A', line: 1, kind: 'section' }, { level: 1, title: 'B', line: 2, kind: 'subsection' }]);
 });
 test('a document cannot read the settings of the service', async () => {
   process.env.LATEXIC_API_KEY = 'top-secret';

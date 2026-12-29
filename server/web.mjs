@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEngine, defaultDataDir } from 'latexic-engine';
 import { createApi, isLoopback, serveHandler } from 'latexic-engine/http';
+import { createExtensionFolders } from './extensions.mjs';
 import { createHandler } from './handler.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,9 +13,12 @@ const host = process.env.LATEXIC_HOST ?? '127.0.0.1';
 const key = process.env.LATEXIC_API_KEY || null;
 const local = isLoopback(host);
 // Running programs is only offered to the person at this computer.
-const engine = createEngine({ dataDir: process.env.LATEXIC_DATA ?? path.join(path.dirname(defaultDataDir()), 'latexic-web'), runPrograms: local });
+const dataDir = process.env.LATEXIC_DATA ?? path.join(path.dirname(defaultDataDir()), 'latexic-web');
+const engine = createEngine({ dataDir, runPrograms: local });
 engine.warmUp().catch((e) => console.error(e.message));
-const app = createHandler({ distDir: path.resolve(root, 'dist'), engine });
+// On a server that others can reach, each browser keeps its own extensions.
+const extensions = createExtensionFolders({ shipped: path.join(root, 'extensions'), own: local ? path.join(dataDir, 'extensions') : null });
+const app = createHandler({ distDir: path.resolve(root, 'dist'), engine, extensions });
 const api = key ? createApi(engine, { key }) : null;
 
 // Other websites open in the same browser must not be able to drive the compiler.

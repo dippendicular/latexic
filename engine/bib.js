@@ -163,7 +163,9 @@ export function compareRecord(entry, record) {
       : record.authors.some((a) => plain(a) === mine) ? { level: 'warn', text: `The authors are in a different order. The first is ${record.authors[0]}.` } : { level: 'bad', text: `The published first author is ${record.authors[0]}.` });
   }
   const year = yearOf(f);
-  if (year && record.years.length) out.push(record.years.includes(+year) ? { level: 'ok', text: 'The year matches.' } : { level: 'warn', text: `Published in ${[...new Set(record.years)].join(' or ')}, but the entry says ${year}.` });
+  // OpenAlex often gives the year of the preprint, so one year apart is not a mistake there.
+  if (year && record.source === 'OpenAlex' && record.years.some((y) => Math.abs(y - year) === 1)) out.push({ level: 'ok', text: `The year is close: OpenAlex has ${record.years[0]}, which may be the preprint.` });
+  else if (year && record.years.length) out.push(record.years.includes(+year) ? { level: 'ok', text: 'The year matches.' } : { level: 'warn', text: `Published in ${[...new Set(record.years)].join(' or ')}, but the entry says ${year}.` });
   return out;
 }
 
@@ -176,7 +178,15 @@ const fromDatacite = (a) => ({
   years: [a.publicationYear, ...(a.dates ?? []).map((d) => +String(d.date).slice(0, 4))].filter(Boolean), source: 'DataCite',
 });
 
-/** Looks an entry up in Crossref and DataCite. Resolves to { items, doi } where doi is a suggestion. */
+const fromOpenAlex = (w) => ({
+  doi: w.doi?.replace(/^https:\/\/doi\.org\//, ''), titles: [w.display_name].filter(Boolean), authors: (w.authorships ?? []).map((a) => a.author?.display_name?.split(/\s+/).pop()).filter(Boolean),
+  years: [w.publication_year].filter(Boolean), source: 'OpenAlex',
+});
+
+/** The page to look an entry up by hand. Google Scholar has no interface for programs, so it is only ever opened. */
+export const scholarUrl = (fields) => `https://scholar.google.com/scholar?${new URLSearchParams({ q: `${plain(fields.title)} ${surname(fields.author)}`.trim() })}`;
+
+/** Looks an entry up in Crossref, DataCite and OpenAlex. Resolves to { items, doi } where doi is a suggestion. */
 export async function checkOnline(entry, get = fetch) {
   const ask = async (url) => {
     const r = await get(url, { signal: AbortSignal.timeout(20000), credentials: 'omit' });
@@ -196,10 +206,21 @@ export async function checkOnline(entry, get = fetch) {
     return { items: [{ level: 'ok', text: `The DOI exists (${record.source}).` }, ...compareRecord(entry, record)] };
   }
   if (!f.title) return { items: [{ level: 'warn', text: 'There is no title or DOI to look up.' }] };
-  const query = new URLSearchParams({ 'query.bibliographic': `${plain(f.title)} ${surname(f.author)} ${yearOf(f) ?? ''}`.trim(), rows: '5' });
-  const found = ((await ask(`https://api.crossref.org/works?${query}`))?.message.items ?? []).map(fromCrossref).filter((r) => r.titles.length);
-  const score = (r) => Math.max(...r.titles.map((t) => similarity(f.title, t))) + (r.authors.some((a) => plain(a) === surname(f.author)) ? 0.1 : 0) + (r.years.includes(+yearOf(f)) ? 0.05 : 0);
-  const best = found.sort((a, b) => score(b) - score(a))[0];
-  if (!best || Math.max(...best.titles.map((t) => similarity(f.title, t))) < 0.85) return { items: [{ level: 'warn', text: 'No match was found in Crossref. That is common for books, theses and websites, so check this one yourself.' }] };
-  return { items: [{ level: 'ok', text: 'A matching publication was found in Crossref.' }, ...compareRecord(entry, best)], doi: best.doi };
+  const alike = (r) => Math.max(...r.titles.map((t) => similarity(f.title, t)));
+  const score = (r) => alike(r) + (r.authors.some((a) => plain(a) === surname(f.author)) ? 0.1 : 0) + (r.years.includes(+yearOf(f)) ? 0.05 : 0);
+  const crossref = async () => ((await ask(`https://api.crossref.org/works?${new URLSearchParams({ 'query.bibliographic': `${plain(f.title)} ${surname(f.author)} ${yearOf(f) ?? ''}`.trim(), rows: '5' })}`))?.message.items ?? []).map(fromCrossref);
+  const openAlex = async () => ((await ask(`https://api.openalex.org/works?${new URLSearchParams({ filter: `title.search:${plain(f.title)}`, 'per-page': '5', select: 'display_name,publication_year,authorships,doi' })}`))?.results ?? []).map(fromOpenAlex);
+  let failed = null;
+  let answered = 0;
+  // OpenAlex knows many conference papers that have no DOI, so it is asked when Crossref does not have the work.
+  for (const [source, look] of [['Crossref', crossref], ['OpenAlex', openAlex]]) {
+    let best;
+    try { [best] = (await look()).filter((r) => r.titles.length).sort((a, b) => score(b) - score(a)); answered++; } catch (e) { failed = e; continue; }
+    // A title alone is not enough when the first author is somebody else.
+    if (!best || alike(best) < 0.85 || (source === 'OpenAlex' && f.author && best.authors.length && !best.authors.some((a) => plain(a) === surname(f.author)))) continue;
+    // An arXiv DOI names the preprint, not the published paper.
+    return { items: [{ level: 'ok', text: `A matching publication was found in ${source}.` }, ...compareRecord(entry, best)], doi: best.doi && !/^10\.48550\//.test(best.doi) ? best.doi : undefined };
+  }
+  if (!answered) throw failed;
+  return { items: [{ level: 'warn', text: `No match was found in ${failed ? 'the index that answered' : 'Crossref or OpenAlex'}. That is common for books, theses and websites, so check this one yourself.` }] };
 }

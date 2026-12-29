@@ -3,30 +3,50 @@ import { readArgs } from './scan.js';
 import { splitDocument } from './parse.js';
 import { escapeText } from './serialize.js';
 
-function findCommand(head, name) {
-  const re = new RegExp(`^([^%\\n]*?)\\\\${name}(?![A-Za-z])`, 'gm');
-  const m = re.exec(head);
-  if (!m) return null;
-  const start = m.index + m[1].length;
-  try {
-    const { args, end } = readArgs(head, start + 1 + name.length);
-    const arg = args.at(-1);
-    return arg?.type === '{' ? { start, end, arg } : null;
-  } catch { return null; }
+const NAMES = ['title', 'author', 'date'];
+
+/** Every live use of a command in `text`: { start, end, arg }. */
+function findCommands(text, name) {
+  const found = [];
+  for (const m of text.matchAll(new RegExp(`\\\\${name}(?![A-Za-z])`, 'g'))) {
+    if (/(^|[^\\])(\\\\)*%/.test(text.slice(text.lastIndexOf('\n', m.index - 1) + 1, m.index))) continue;
+    if (found.length && m.index < found.at(-1).end) continue;
+    try {
+      const { args, end } = readArgs(text, m.index + 1 + name.length);
+      const arg = args.at(-1);
+      if (arg?.type === '{') found.push({ start: m.index, end, arg });
+    } catch { /* Not finished being typed. */ }
+  }
+  return found;
 }
 
-/** The title, author and date as LaTeX source, or null for each that is absent. */
-export function readMeta(source) {
+/** Where the title can be: before the text starts, or in it up to \maketitle or the end of "frontmatter". */
+export function titlePart(source) {
   const { head } = splitDocument(source);
-  return Object.fromEntries(['title', 'author', 'date'].map((n) => [n, findCommand(head, n)?.arg.text ?? null]));
+  if (!head) return '';
+  const stop = /\\(?:maketitle|end\s*\{frontmatter\})/.exec(source.slice(head.length));
+  return stop ? source.slice(0, head.length + stop.index) : head;
 }
 
-/** Sets \title, \author or \date to LaTeX source. Adds the command, and \maketitle, when missing. */
-export function writeMeta(source, name, value) {
+/** The title, authors and date as LaTeX source. `title` and `date` are null when absent; `authors` has one entry for each \author. */
+export function readMeta(source) {
+  const part = titlePart(source);
+  const [title, author, date] = NAMES.map((n) => findCommands(part, n).map((c) => c.arg.text));
+  return { title: title[0] ?? null, author: author[0] ?? null, authors: author, date: date[0] ?? null };
+}
+
+/** Sets \title, \date or the \author number `index` to LaTeX source. Adds the command, and \maketitle, when missing. */
+export function writeMeta(source, name, value, index = 0) {
   const { head } = splitDocument(source);
   if (!head) return source;
-  const found = findCommand(head, name);
+  const found = findCommands(titlePart(source), name)[index];
   if (found) return source.slice(0, found.arg.start + 1) + value + source.slice(found.arg.end - 1);
+  const front = /\\begin\s*\{frontmatter\}[ \t]*\n?/.exec(source.slice(head.length));
+  if (front) {
+    const at = head.length + front.index + front[0].length;
+    const after = name === 'title' ? null : findCommands(titlePart(source), name).at(-1) ?? findCommands(titlePart(source), 'title')[0];
+    return after ? `${source.slice(0, after.end)}\n\\${name}{${value}}${source.slice(after.end)}` : `${source.slice(0, at)}\\${name}{${value}}\n${source.slice(at)}`;
+  }
   const at = head.length - '\\begin{document}'.length;
   let next = `${source.slice(0, at)}\\${name}{${value}}\n${source.slice(at)}`;
   if (name === 'title' && !/\\(maketitle|titlepage)\b/.test(source)) next = next.replace('\\begin{document}', () => '\\begin{document}\n\\maketitle\n');

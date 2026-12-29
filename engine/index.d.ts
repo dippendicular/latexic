@@ -18,13 +18,25 @@ export interface CompileOptions {
   main?: string;
   /** The same id for each compile of one project makes later compiles faster, and a new one replaces one in progress. */
   id?: string;
-  onProgress?: (message: string) => void;
+  /** `percent` is how much of the compile is done, from the pages written so far. */
+  onProgress?: (message: string, percent?: number) => void;
+  /** Hears of each thing that is finished: rounds, sections, pictures and pages. */
+  onStep?: (step: CompileStep) => void;
   /** Called with an early PDF when references still need another pass. */
   onPreview?: (pdf: Buffer) => void;
   signal?: AbortSignal;
   /** Can shorten the engine's own time limit for this compile, in milliseconds. */
   timeLimit?: number;
 }
+
+export type CompileStep =
+  | { type: 'round'; round: number; of: number; pieces: { kind: 'section' | 'image' | 'table' | 'drawing'; name: string; file: string; level: number }[] }
+  /** Places in the `pieces` of the round. */
+  | { type: 'done'; pieces: number[] }
+  | { type: 'page'; page: number }
+  | { type: 'bibliography' }
+  | { type: 'write'; page: number; of: number }
+  | { type: 'package'; name: string };
 
 export interface CompileResult {
   /** True when there is a PDF and there are no errors. */
@@ -97,7 +109,10 @@ export interface CitationReport {
 export function checkCitations(files: Record<string, Uint8Array>, options?: { online?: boolean; fetch?: typeof fetch }): Promise<CitationReport>;
 
 /** The headings of LaTeX source. `level` starts at 0 and `line` at 1. */
-export function outline(source: string): { level: number; title: string; line: number }[];
+export interface Heading { level: number; title: string; line: number; kind: 'part' | 'chapter' | 'section' | 'subsection' | 'subsubsection' }
+export function outline(source: string): Heading[];
+/** The headings of a whole document, following \input. `read(path)` gives a file's text or null. */
+export function documentOutline(read: (path: string) => string | null, main: string): (Heading & { file: string })[];
 
 export interface Template { id: string; name: string; about: string; category: string; files: Record<string, string> }
 export const TEMPLATES: Template[];

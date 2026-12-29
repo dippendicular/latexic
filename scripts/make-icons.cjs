@@ -1,4 +1,4 @@
-// Makes the sizes the app uses from the artwork in public/latexic_*.png: npx electron scripts/make-icons.cjs
+// Makes the sizes the app uses from the artwork in build/artwork/latexic_*.png: npx electron scripts/make-icons.cjs
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,17 +12,17 @@ const OUTPUTS = [
   { from: 'icon_light', part: TILE, width: 128, height: 128, to: ['public/brand/icon-light.png'] },
   { from: 'icon_dark', part: TILE, width: 128, height: 128, radius: 0.2, to: ['public/brand/icon-dark.png'] },
   // The dark tile is readable on any taskbar or desktop.
-  { from: 'icon_dark', part: TILE, width: 192, height: 192, radius: 0.2, to: ['public/icon-192.png'] },
-  { from: 'icon_dark', part: TILE, width: 512, height: 512, radius: 0.2, to: ['public/icon-512.png', 'build/icon.png'] },
+  { from: 'icon_dark', part: TILE, width: 192, height: 192, radius: 0.2, to: ['public/brand/icon-192.png'] },
+  { from: 'icon_dark', part: TILE, width: 512, height: 512, radius: 0.2, to: ['public/brand/icon-512.png', 'build/icon.png'] },
   // Phones may cut this one to a circle, so the letters stay well inside.
-  { from: 'icon_dark', part: [0, 0, 1254, 1254], width: 512, height: 512, margin: 0.1, to: ['public/icon-maskable.png'] },
+  { from: 'icon_dark', part: [0, 0, 1254, 1254], width: 512, height: 512, margin: 0.1, to: ['public/brand/icon-maskable.png'] },
 ];
 
 app.whenReady().then(async () => {
   const window = new BrowserWindow({ show: false });
   await window.loadURL('data:text/html,<canvas></canvas>');
   for (const o of OUTPUTS) {
-    const source = `data:image/png;base64,${fs.readFileSync(path.join(root, `public/latexic_${o.from}.png`)).toString('base64')}`;
+    const source = `data:image/png;base64,${fs.readFileSync(path.join(root, `build/artwork/latexic_${o.from}.png`)).toString('base64')}`;
     const url = await window.webContents.executeJavaScript(`(async () => {
       const o = ${JSON.stringify(o)};
       const image = new Image();

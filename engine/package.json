@@ -1,6 +1,6 @@
 {
   "name": "latexic-engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Headless LaTeX engine: compile to PDF, find errors and source lines, check citations. As a library, an HTTP service or a command.",
   "type": "module",
   "main": "index.mjs",

@@ -9,7 +9,10 @@ import { promisify } from 'node:util';
 import { access, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { safePath } from './archive.mjs';
+import { createImages } from './images.mjs';
 import { parseProblems } from './problems.mjs';
+import { createMeter } from './progress.mjs';
+import { createResults } from './results.mjs';
 
 const run = promisify(execFile);
 const WIN = process.platform === 'win32';
@@ -43,6 +46,9 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
   const dirs = Object.fromEntries(['bin', 'cache', 'tmp', 'work', 'out'].map((d) => [d, path.join(dataDir, 'engine', d + (['work', 'out'].includes(d) ? own : ''))]));
   const exe = path.join(dirs.bin, `tectonic${EXE}`);
   const fonts = path.join(dirs.bin, 'fonts.conf');
+  const images = createImages(path.join(dataDir, 'engine', 'images'));
+  const memory = path.join(dataDir, 'engine', 'refs');
+  let results = null; // set up with the engine, whose version is part of it
   const running = new Map();
   let ready;
   let biberReady = Promise.resolve();
@@ -71,6 +77,7 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
     // Label the folders before filling them, so everything created inside inherits the label.
     for (const d of ['cache', 'tmp', 'out']) await allowEngineWrites(dirs[d]);
+    results = createResults(path.join(dataDir, 'engine', 'results'), `1-${(await stat(source)).size}`);
     await copyIfChanged(source, exe);
     await allowEngineWrites(exe, false);
     const biber = path.join(vendorDir, 'biber', `biber${EXE}`);
@@ -84,9 +91,22 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     }
     const seed = path.join(vendorDir, 'engine-cache');
     const seeded = path.join(dirs.bin, 'cache-seeded');
-    if ((await exists(seed)) && !(await exists(seeded))) {
-      await cp(seed, dirs.cache, { recursive: true, force: false });
-      await writeFile(seeded, '');
+    // The packages that come with Latexic: copied the first time, and again when a newer version brings more of them.
+    if (await exists(seed)) {
+      const has = String((await readdir(seed, { recursive: true })).length);
+      if ((await readFile(seeded, 'utf8').catch(() => null)) !== has) {
+        await cp(seed, dirs.cache, { recursive: true, force: false });
+        await writeFile(seeded, has);
+        // Virus scanners check each new file when it is first opened. Doing that now keeps it out of the first compile.
+        (async () => {
+          const list = (await readdir(dirs.cache, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
+          await Promise.all(Array.from({ length: 6 }, async () => { for (let f; (f = list.pop());) await readFile(path.join(f.parentPath, f.name)); }));
+        })().catch(() => {});
+      }
+    }
+    // What was prepared for projects that nobody has opened for a long time.
+    for (const folder of [memory, path.join(dataDir, 'engine', 'images')]) {
+      readdir(folder).then((names) => Promise.all(names.map(async (n) => { const f = path.join(folder, n); if (Date.now() - (await stat(f)).mtimeMs > 60 * 86400000) await rm(f, { force: true, recursive: true }); }))).catch(() => {});
     }
     if (WIN) {
       const esc = (s) => s.replace(/\\/g, '/').replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -105,11 +125,28 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
   const sessions = new Map();
   const MAX_SESSIONS = 6;
 
-  async function openSession(id) {
+  // The reference data of a project outlives the program, so that opening it again needs one pass.
+  const memoryOf = (id) => path.join(memory, `${digest(String(id))}.json`);
+  async function recall(id) {
+    try {
+      const { preamble, pages, refs } = JSON.parse(await readFile(memoryOf(id), 'utf8'));
+      return { preamble, pages, refs: new Map(refs.map(([n, b]) => [n, Buffer.from(b, 'base64')])) };
+    } catch { return {}; }
+  }
+  async function remember(id, s) {
+    const text = JSON.stringify({ preamble: s.preamble, pages: s.pages, refs: [...s.refs].map(([n, b]) => [n, b.toString('base64')]) });
+    if (text.length > 2e7) return;
+    const temp = `${memoryOf(id)}.${process.pid}.new`;
+    await mkdir(memory, { recursive: true });
+    await writeFile(temp, text);
+    await rename(temp, memoryOf(id));
+  }
+
+  async function openSession(id, keep) {
     let s = sessions.get(id);
     sessions.delete(id);
     if (!s) {
-      s = { dir: await mkdtemp(path.join(dirs.work, 'job-')), written: new Map(), refs: new Map(), preamble: '', queue: Promise.resolve() };
+      s = { dir: await mkdtemp(path.join(dirs.work, 'job-')), written: new Map(), refs: new Map(), preamble: '', pages: 0, ...(keep ? await recall(id) : {}), queue: Promise.resolve() };
     }
     sessions.set(id, s);
     for (const [key, old] of sessions) {
@@ -135,13 +172,13 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     }));
   }
 
-  async function runEngine(job, s, main, onProgress) {
+  async function runEngine(job, s, main, onOutput, draft = false) {
     // Everything under "out" inherits the label that lets the engine write there.
     const out = await mkdtemp(path.join(dirs.out, 'run-'));
     try {
       const source = path.join(s.dir, main);
-      const child = spawn(exe, ['-X', 'compile', source, '--outdir', out, '--untrusted', '--synctex', '--keep-logs', '--keep-intermediates', '--reruns', '0', '-Z', 'continue-on-errors'],
-        { cwd: path.dirname(source), env: engineEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      const child = spawn(exe, ['-X', 'compile', source, '--outdir', out, '--untrusted', '--print', '--synctex', '--keep-logs', '--keep-intermediates', '--reruns', '0', ...(draft ? ['--outfmt', 'xdv'] : []), '-Z', 'continue-on-errors'],
+        { cwd: path.dirname(source), env: engineEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       job.child = child;
       if (job.cancelled) kill(child);
       let stderr = '';
@@ -149,10 +186,8 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
       const timer = setTimeout(() => { timedOut = true; kill(child); }, job.limit);
       child.stderr.setEncoding('utf8').on('data', (d) => {
         if (stderr.length < 5e6) stderr += d;
-        const last = d.trim().split(/\r?\n/).pop();
-        const step = /^note: (downloading .*|Running .*|Rerunning .*|generating format.*)$/.exec(last);
-        if (step) onProgress(step[1]);
       });
+      child.stdout.setEncoding('utf8').on('data', onOutput);
       const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve); })
         .finally(() => { clearTimeout(timer); job.child = null; });
 
@@ -175,11 +210,20 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
 
   const sameRefs = (a, b) => a.size === b.size && [...a].every(([n, data]) => b.get(n)?.equals(data));
 
+  function finished({ code, stderr, pdf, sync, log }, problems, passes, started) {
+    const clean = stderr.split(/\r?\n/).filter((l) => !/^note: downloading|accessing absolute path/.test(l)).join('\n');
+    return {
+      ok: code === 0 && !!pdf && !problems.some((p) => p.severity === 'error'),
+      pdf, sync, problems, passes, log: `${clean}\n${log}`, seconds: (Date.now() - started) / 1000,
+    };
+  }
+
   /**
    * Compiles `main` and resolves to { ok, pdf, sync (gzipped SyncTeX data), log, problems, seconds, passes, cancelled }.
    * `onPreview(pdf)` is called with an early PDF when references still need another pass.
+   * `onStep` hears of each thing that is finished; see progress.mjs. A project in a state that was compiled before is answered at once.
    */
-  async function compile({ id, files, main, onProgress = () => {}, onPreview = () => {}, timeLimit: shorter }) {
+  async function compile({ id, files, main, onProgress = () => {}, onPreview = () => {}, onStep = () => {}, timeLimit: shorter, keep = false }) {
     const names = Object.keys(files);
     if (names.some((n) => safePath(n) !== n)) throw new Error('The project contains an unsafe file name.');
     if (!names.includes(main)) throw new Error(`The main file "${main}" is not in the project.`);
@@ -194,7 +238,11 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
     try {
       ready ??= prepare();
       try { await ready; } catch (e) { ready = null; throw e; }
-      const s = await openSession(id);
+      const key = keep ? results.keyOf(files, main) : null;
+      const same = key && await results.get(key);
+      if (job.cancelled) return { ok: false, cancelled: true };
+      if (same) return { ...same, seconds: (Date.now() - started) / 1000 };
+      const s = await openSession(id, keep);
       // The cancelled compile must let go of the folder before this one uses it.
       const before = s.queue;
       s.queue = new Promise((resolve) => { release = resolve; });
@@ -214,16 +262,36 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
       if (preamble !== s.preamble) s.refs = new Map();
       s.preamble = preamble;
 
+      // Large pictures are put into the PDF at the end; see images.mjs.
+      let light = await images.lighten(files).catch((e) => { console.error('Pictures:', e.message); return files; });
+      if (job.cancelled) return { ok: false, cancelled: true };
+      const meter = createMeter({ files, main, pages: s.pages, settled: s.refs.size > 0, report: onProgress, step: onStep });
+
       let refs = s.refs;
       let result;
       let problems;
       let passes = 0;
+      let draft = false;
       for (;;) {
-        const wanted = new Map(names.map((n) => [n, files[n]]));
+        const wanted = new Map(names.map((n) => [n, light[n]]));
         for (const [n, data] of refs) wanted.set(n, data);
         await syncFiles(s, wanted);
         if (job.cancelled) return { ok: false, cancelled: true };
-        result = await runEngine(job, s, main, onProgress);
+        meter.pass(refs);
+        result = await runEngine(job, s, main, meter.read, draft);
+        if (draft && !job.cancelled) {
+          draft = false;
+          // A clean draft was only for the references. Anything else is done again as usual.
+          if (result.code === 0 && !result.timedOut && !sameRefs(result.refs, refs)) { passes++; refs = result.refs; continue; }
+          if (!result.timedOut) continue;
+        }
+        if (result.pdf && light !== files && !job.cancelled) {
+          try { result.pdf = await images.restore(result.pdf); } catch (e) {
+            console.error('Pictures:', e.message);
+            light = files;
+            continue;
+          }
+        }
         passes++;
         if (job.cancelled) return { ok: false, cancelled: true };
         problems = parseProblems(result.stderr, result.log, names, main, result.blg);
@@ -235,19 +303,20 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
           s.refs = refs = new Map();
           continue;
         }
-        if (sameRefs(result.refs, refs) || passes >= MAX_PASSES || !result.pdf) { if (!errors.length) s.refs = result.refs; break; }
+        if (sameRefs(result.refs, refs) || passes >= MAX_PASSES || !result.pdf) { if (!errors.length) { s.refs = result.refs; s.pages = meter.pages() || s.pages; if (keep) remember(id, s).catch(() => {}); } break; }
+        // The pass after the bibliography is first made only puts the citations in place, and never is the last one.
+        const bibliography = (list) => [...list.keys()].some((n) => n.endsWith('.bbl'));
+        draft = passes === 1 && bibliography(result.refs) && !bibliography(refs);
         refs = result.refs;
         onPreview(result.pdf);
       }
 
-      const { code, stderr, timedOut, pdf, log } = result;
+      const { stderr, timedOut, pdf } = result;
       if (timedOut) problems.unshift({ severity: 'error', file: null, line: null, message: `Compiling took longer than ${minutes(limit)} and was stopped.` });
       if (!pdf && !problems.some((p) => p.severity === 'error')) problems.unshift({ severity: 'error', file: null, line: null, message: /did not produce ".*\.xdv"/.test(stderr) ? 'The document is empty. Add some text to make a PDF.' : 'No PDF was produced. See the log for details.' });
-      const clean = stderr.split(/\r?\n/).filter((l) => !/^note: downloading|accessing absolute path/.test(l)).join('\n');
-      return {
-        ok: code === 0 && !!pdf && !problems.some((p) => p.severity === 'error'),
-        pdf, sync: result.sync, problems, passes, log: `${clean}\n${log}`, seconds: (Date.now() - started) / 1000,
-      };
+      const answer = finished(result, problems, passes, started);
+      if (key && answer.ok) results.put(key, answer);
+      return answer;
     } finally {
       release?.();
       if (running.get(id) === job) running.delete(id);
@@ -266,7 +335,7 @@ export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit =
   }
   const cancel = (id) => running.get(id)?.cancel();
 
-  const dispose = () => Promise.all([dirs.work, dirs.out].map((d) => rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})));
+  const dispose = () => Promise.all([results?.settled(), ...[dirs.work, dirs.out].map((d) => rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {}))]);
 
   return { compile, cancel, forget, warmUp, dispose, cancelAll: () => { for (const job of running.values()) job.cancel(); } };
 }

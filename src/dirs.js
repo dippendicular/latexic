@@ -68,7 +68,7 @@ export async function listProjects() {
       if (!m) continue;
       const known = places.get(m.id);
       if (known && await known.handle.isSameEntry(handle)) places.delete(m.id);
-      // A folder that was copied outside Latexic has the id of the original.
+      // A folder that was copied outside LaTeXic has the id of the original.
       else if (known) { m.id = crypto.randomUUID(); await writeMeta(handle, m); }
       places.set(m.id, { id: m.id, name: String(m.name ?? handle.name), updated: Number(m.updated) || 0, count: Number(m.count) || 0, own: true, handle });
     }
@@ -117,7 +117,7 @@ export async function deleteProject(id) {
   const p = places.get(id);
   if (!p) return;
   if (p.own) {
-    if (!(await allowed(root, true))) throw new Error(`Latexic may not change the folder "${root.name}".`);
+    if (!(await allowed(root, true))) throw new Error(`LaTeXic may not change the folder "${root.name}".`);
     await orNull(root.removeEntry(p.handle.name, { recursive: true }));
   }
   places.delete(id);
@@ -162,7 +162,7 @@ const aside = (name) => name.replace(/(\.[^./]*)?$/, ' (changed outside Latexic)
 export const loadProject = (id) => inTurn(async () => {
   const p = places.get(id);
   if (!p) throw new Error('The folder of this project cannot be found.');
-  if (!(await allowed(p.own ? root : p.handle, true))) throw new Error(`Allow Latexic to use the folder "${p.own ? root.name : p.handle.name}" to open this project.`);
+  if (!(await allowed(p.own ? root : p.handle, true))) throw new Error(`Allow LaTeXic to use the folder "${p.own ? root.name : p.handle.name}" to open this project.`);
   const meta = await readMeta(p.handle);
   if (!meta) throw new Error(`The folder "${p.handle.name}" was moved or deleted.`);
   const seen = new Map();

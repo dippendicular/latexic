@@ -46,12 +46,13 @@ const DAY = 86400000;
 /** Which automatic versions to drop: the newest 60 stay, then one a day. Saved ones are never dropped. */
 export function expired(versions, keep = 60) {
   const autos = versions.filter((v) => v.kind === 'auto').sort((a, b) => b.time - a.time);
-  const days = new Set();
+  const newest = autos[0]?.time ?? 0;
+  const seen = new Set();
   return autos.filter((v, i) => {
     if (i < keep) return false;
-    const day = Math.floor(v.time / DAY);
-    if (days.has(day)) return true;
-    days.add(day);
+    const part = newest - v.time < 2 * DAY ? `h${Math.floor(v.time / 3600000)}` : `d${Math.floor(v.time / DAY)}`;
+    if (seen.has(part)) return true;
+    seen.add(part);
     return false;
   });
 }

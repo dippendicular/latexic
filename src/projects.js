@@ -38,14 +38,14 @@ export async function save(p) {
   if (!inFolder(p.id) && !(await usable(p.id))) { await store.saveProject(p); return []; }
   if (p.trusted) trust(p.id);
   try {
-    if (!(await usable(p.id))) throw new Error('Latexic may not use the folder of this project any more.');
+    if (!(await usable(p.id))) throw new Error('LaTeXic may not use the folder of this project any more.');
     const kept = await folders.saveProject(p);
     if (spare === p.id) { spare = null; await store.dropProject(p.id); }
     return kept;
   } catch (e) {
     spare = p.id;
     await store.saveProject(p);
-    throw new Error(`${e.message} A copy is kept inside Latexic and comes back the next time it starts.`);
+    throw new Error(`${e.message} A copy is kept inside LaTeXic and comes back the next time it starts.`);
   }
 }
 export async function remove(p) {

@@ -8,14 +8,21 @@ const TYPES = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.wasm': 'application/wasm',
 };
-const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://api.crossref.org https://api.datacite.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://api.crossref.org https://api.datacite.org https://api.openalex.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// Extensions run in this page. The sandbox gives it an origin of its own, so it cannot use the app's server or storage.
+const HOST = /^(?:[a-z0-9-]+\.)+[a-z0-9-]+$|^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
+const EXTENSION = (query) => {
+  const list = (name) => (query.get(name) ?? '').split(',').filter((h) => HOST.test(h)).map((h) => (h.startsWith('http') ? h : `https://${h}`)).join(' ') || "'none'";
+  return `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src ${query.has('network') ? 'https:' : list('hosts')}; frame-src ${list('frames')}; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`;
+};
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
 const json = (value) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
-/** `control`, `shell` and `disk` are optional: without them those features are switched off. */
-export function createHandler({ distDir, engine, control, shell, disk }) {
+/** `control`, `shell`, `disk`, `terminal`, `programs`, `extensions`, `ai`, `settings` and `git` are optional: without them those features are switched off. */
+export function createHandler({ distDir, engine, control, shell, disk, terminal, programs, extensions, ai, settings, git }) {
   const runner = engine.programs;
   /** Answers with one JSON object per line while `work(send)` runs. */
   function streamed(work) {
@@ -32,11 +39,41 @@ export function createHandler({ distDir, engine, control, shell, disk }) {
 
   async function api(request, url) {
     const post = request.method === 'POST';
+    if (terminal && /^\/api\/terminal(\/|$)/.test(url.pathname)) return terminal(request, url);
+    if (ai && url.pathname.startsWith('/api/ai/')) {
+      try { const r = await ai.answer(request, url, streamed); if (r) return r; } catch (e) { return text(400, e.message); }
+    }
+    if (programs && url.pathname.startsWith('/api/programs/')) {
+      try { const r = await programs(request, url, streamed); if (r) return r; } catch (e) { return text(400, e.message); }
+    }
+    if (git && url.pathname.startsWith('/api/git/')) {
+      try { const r = await git(request, url); if (r) return r; } catch (e) { return text(400, e.message); }
+    }
     const output = (send) => (text) => send({ type: 'out', text });
     switch (`${request.method} ${url.pathname}`) {
+      case 'GET /api/settings': if (settings) return json({ text: await settings.read(), file: settings.file }); break;
+      case 'POST /api/settings': if (settings) {
+        const body = await request.json();
+        if (body.reveal) await settings.reveal(); else if (typeof body.text === 'string' && body.text.length < 1e6) await settings.write(body.text); else return text(400, 'These settings are too large.');
+        return json({});
+      } break;
       case 'POST /api/zoom': if (shell) { shell.zoom((await request.json()).zoom); return json({}); } break;
-      case 'GET /api/features': return json({ code: !!runner, control: control ? control.status() : null });
+      case 'GET /api/features': return json({ code: !!runner, terminal: !!terminal, programs: !!programs, ai: !!ai, git: !!git, control: control ? control.status() : null });
       case 'POST /api/control': if (control) { control.set((await request.json()).on === true); return json(control.status()); } break;
+      case 'GET /api/extensions': if (extensions) return json(await extensions.list()); break;
+      case 'GET /api/extensions/code': case 'GET /api/extensions/readme': if (extensions) {
+        const what = url.pathname.split('/').pop();
+        try { return json({ [what]: await extensions[what](url.searchParams.get('folder'), url.searchParams.has('own')) }); } catch (e) { return text(404, e.message); }
+      } break;
+      case 'POST /api/extensions/ask': if (extensions) { try { return json(await extensions.ask(await request.json())); } catch (e) { return text(400, e.name === 'TimeoutError' ? 'This site does not answer.' : e.cause ? 'This site cannot be reached.' : e.message); } } break;
+      case 'POST /api/extensions/market': if (extensions) { try { return new Response(await extensions.market((await request.json()).url), { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } }); } catch (e) { return text(400, e.cause ? 'The marketplace cannot be reached.' : e.message); } } break;
+      case 'POST /api/extensions': if (extensions) {
+        const body = await request.json();
+        try {
+          if (body.remove) await extensions.remove(String(body.remove)); else if (body.open) await shell?.openPath(extensions.own); else await extensions.add(body);
+          return json({ ok: true });
+        } catch (e) { return json({ ok: false, error: e.message }); }
+      } break;
       case 'POST /api/theme': if (shell) { shell.theme((await request.json()).theme); return json({}); } break;
       case 'POST /api/disk': if (disk) return disk(request, url); break;
       case 'GET /api/tools': if (runner) return json(await runner.status()); break;
@@ -68,7 +105,8 @@ export function createHandler({ distDir, engine, control, shell, disk }) {
           const r = await engine.compile({
             id: url.searchParams.get('id') ?? 'default', main: url.searchParams.get('main') ?? undefined, files,
             timeLimit: Number(url.searchParams.get('limit')) * 60000 || undefined,
-            onProgress: (message) => send({ type: 'progress', message }),
+            onProgress: (message, percent) => send({ type: 'progress', message, percent }),
+            onStep: (step) => send({ type: 'step', step }),
             onPreview: (pdf) => send({ type: 'preview', pdf: pdf.toString('base64') }),
           });
           send({ type: 'result', ...r, pdf: r.pdf?.toString('base64') ?? null, sync: r.sync?.toString('base64') ?? null });
@@ -94,7 +132,7 @@ export function createHandler({ distDir, engine, control, shell, disk }) {
       headers: {
         'content-type': TYPES[path.extname(full)] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff',
         'cache-control': name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-        'content-security-policy': CSP, 'referrer-policy': 'no-referrer',
+        'content-security-policy': name === '/extension.html' ? EXTENSION(url.searchParams) : CSP, 'referrer-policy': 'no-referrer',
       },
     });
   }

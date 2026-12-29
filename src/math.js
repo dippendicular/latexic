@@ -23,11 +23,20 @@ export function setMacros(source) {
 
 const WRAPPERS = { align: 'aligned', 'align*': 'aligned', flalign: 'aligned', 'flalign*': 'aligned', eqnarray: 'aligned', 'eqnarray*': 'aligned', gather: 'gathered', 'gather*': 'gathered', multline: 'gathered', 'multline*': 'gathered' };
 
-export function renderMath(target, latex, { display = false, env = '' } = {}) {
+/** What to give the renderer for a piece of maths in its environment. */
+function sourceFor(latex, env) {
   let source = latex.replace(/\\(label|tag)\{[^{}]*\}|\\(nonumber|notag)\b/g, '');
   if (/^eqnarray/.test(env)) source = source.replace(/&\s*([^&\\]*?)\s*&/g, '&$1 ');
   const wrap = WRAPPERS[env];
-  if (wrap) source = `\\begin{${wrap}}${source}\\end{${wrap}}`;
+  return wrap ? `\\begin{${wrap}}${source}\\end{${wrap}}` : source;
+}
+/** The same as MathML, or null when it cannot be drawn. */
+export function mathML(latex, { display = false, env = '' } = {}) {
+  try { return katex.renderToString(sourceFor(latex, env), { output: 'mathml', displayMode: display, throwOnError: true, strict: false, trust: false, macros: { ...macros } }); } catch { return null; }
+}
+
+export function renderMath(target, latex, { display = false, env = '' } = {}) {
+  const source = sourceFor(latex, env);
   try {
     katex.render(source, target, { displayMode: display, throwOnError: true, strict: false, trust: false, macros: { ...macros } });
     target.classList.remove('math-plain');

@@ -7,7 +7,7 @@ export function decode(bytes) {
 }
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
-const TEXT = /\.(tex|bib|sty|cls|bst|bbx|cbx|txt|md|csv|tsv|dat|tikz|ltx|def|cfg|py|m|r|c|cc|cpp|h|java|js|mjs|cjs|go|json|xml|yaml|yml|bbl|log|gitignore)$/i;
+const TEXT = /\.(tex|bib|sty|cls|bst|bbx|cbx|txt|md|csv|tsv|dat|tikz|ltx|def|cfg|py|m|r|c|cc|cpp|h|java|js|mjs|cjs|go|json|xml|yaml|yml|bbl|log|gitignore|ipynb|ts|tsx|jsx|vue|css|html|rs|rb|jl|php|sh|ps1|sql|toml|ini|env|cs|kt|lock|dockerfile)$|(^|\/)(Dockerfile|Makefile|LICENSE)$/i;
 export const isImage = (p) => IMAGE.test(p);
 export const isTex = (p) => /\.(tex|ltx)$/i.test(p);
 export const isText = (p, bytes) => TEXT.test(p) || (!IMAGE.test(p) && !/\.(pdf|eps|ps|zip|ttf|otf|docx?|xlsx?)$/i.test(p) && bytes.length < 1e6 && !bytes.subarray(0, 4000).includes(0));
@@ -37,7 +37,6 @@ export function projectFromZip(name, bytes) {
   const files = stripWrapper(all);
   if (!Object.keys(files).length) throw new Error('This zip has no files in it.');
   const main = detectMain(files);
-  if (!main) throw new Error('No LaTeX document was found in this zip. It needs a .tex file with \\documentclass.');
   return { project: newProject(name.replace(/\.zip$/i, ''), files, main), skipped };
 }
 

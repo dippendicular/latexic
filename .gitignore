@@ -4,3 +4,4 @@ release/
 vendor/
 public/vendor/
 build/vendor/
+.agents/

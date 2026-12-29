@@ -1,21 +1,25 @@
 // The visual writer: edit the document as formatted text while the LaTeX is generated.
 import { Editor } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { createExtensions } from './nodes.js';
-import { editMath, setMacros } from './math.js';
-import { debounce, dialog, h } from './ui.js';
+import { editMath, renderMath, setMacros } from './math.js';
+import { chooseFrom, debounce, dialog, h } from './ui.js';
+import { showMenu } from './menu.js';
+import { TOOL_ICONS, colourMenu, createToolbar, sizeGrid, symbolMenu } from './toolbar.js';
 import { hasChapters, parseDocument, splitDocument } from 'latexic-engine/latex/parse.js';
 import { serializeDocument } from 'latexic-engine/latex/serialize.js';
-import { fromField, readMeta, toField, writeMeta } from 'latexic-engine/latex/preamble.js';
+import { fromField, toField } from 'latexic-engine/latex/preamble.js';
+import { drawTitlePage } from './details.js';
 
-const BOXES = [['abstract', 'Abstract'], ['quote', 'Quote'], ['center', 'Centred'], ['theorem', 'Theorem'], ['lemma', 'Lemma'], ['definition', 'Definition'], ['proof', 'Proof'], ['example', 'Example'], ['frame', 'Slide']];
+const BOXES = [['abstract', 'Abstract'], ['theorem', 'Theorem'], ['lemma', 'Lemma'], ['proposition', 'Proposition'], ['corollary', 'Corollary'], ['definition', 'Definition'], ['example', 'Example'], ['remark', 'Remark'], ['proof', 'Proof']];
 const THEOREMS = ['theorem', 'lemma', 'definition', 'corollary', 'proposition', 'remark', 'example'];
 
-export function createVisualEditor({ parent, toolbar, onChange, getRefs, images }) {
+export function createVisualEditor({ parent, toolbar, onChange, getRefs, images, openDetails, pageMenu }) {
   let origin = null;
   let eol = '\n';
   let chapters = false;
   let loading = false;
+  let used = false; // whether the cursor has been in this file yet
   const page = h('div.page');
   const meta = h('div.meta');
   const mount = h('div.writing');
@@ -26,6 +30,7 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
   const editor = new Editor({
     element: mount,
     extensions: createExtensions({ edit: (node, getPos) => openNode(node, getPos), context: images }),
+    onFocus: () => { used = true; refresh(); },
     onUpdate: () => { if (!loading) changed(); },
     onTransaction: () => refresh(),
     editorProps: {
@@ -65,6 +70,7 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
   function load(source, mainSource) {
     changed.cancel();
     loading = true;
+    used = false;
     eol = source.includes('\r\n') ? '\r\n' : '\n';
     const text = source.replace(/\r\n?/g, '\n');
     const isMain = !!splitDocument(text).head;
@@ -93,20 +99,9 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
     refresh();
   }
 
+  /** The title, authors and date as they are set. They are changed in the view with the document's details. */
   function drawMeta(text, isMain) {
-    const values = isMain ? readMeta(text) : {};
-    meta.replaceChildren(...(isMain ? ['title', 'author', 'date'].map((name) => h(`input.meta-${name}`, {
-      id: `meta-${name}`, value: toField(values[name] ?? null), placeholder: { title: 'Title', author: 'Author', date: 'Date' }[name], 'aria-label': name, autocomplete: 'off',
-      onchange: (e) => {
-        changed.flush();
-        const { source } = serializeDocument(editor.getJSON().content ?? [], origin, { chapters });
-        const updated = writeMeta(source, name, fromField(e.target.value));
-        onChange(updated.replace(/\r?\n/g, eol), []);
-        // Adding a title can also add \maketitle to the text.
-        if (splitDocument(updated).body !== splitDocument(source).body) load(updated.replace(/\n/g, eol));
-        else origin.head = splitDocument(updated).head;
-      },
-    })) : []));
+    meta.replaceChildren(...(isMain ? drawTitlePage(text, { open: openDetails, maths: (latex) => { const at = h('span'); renderMath(at, latex); return at; } }) : []));
   }
 
   /* ---------- editing nodes ---------- */
@@ -118,8 +113,9 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
     editor.view.dispatch(tr);
   }
 
-  async function openNode(node, getPos) {
+  async function openNode(node, getPos, here = false) {
     const type = node.type.name;
+    if (type === 'rawBlock' && !here && images.follow(node.attrs.latex)) return;
     if (type === 'inlineMath' || type === 'mathBlock') {
       const r = await editMath({ latex: node.attrs.latex, env: type === 'mathBlock' ? node.attrs.env : null, label: node.attrs.label ?? '' });
       if (r) setAttrs(getPos(), type === 'mathBlock' ? r : { latex: r.latex });
@@ -180,15 +176,6 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
       else if (editor.state.selection.empty && !editor.isActive('link')) c.insertContent({ type: 'text', text: r.href.replace(/^mailto:/, ''), marks: [{ type: 'link', attrs: { href: r.href } }] }).run();
       else c.setLink({ href: r.href }).run();
     },
-    async reference() {
-      changed.flush();
-      const { labels, cites } = getRefs();
-      const options = [...labels.map((l) => ({ value: `\\ref{${l}}`, label: `Reference: ${l}` })), ...cites.map((c) => ({ value: `\\cite{${c}}`, label: `Citation: ${c}` }))];
-      const r = await dialog(options.length
-        ? { title: 'Add reference', ok: 'Add', fields: [{ name: 'latex', label: 'Refer to', type: 'select', options, value: options[0].value }] }
-        : { title: 'Add reference', message: 'There is nothing to refer to yet. Give a heading, equation, figure or table a label, or add a .bib file with sources.', ok: 'OK' });
-      if (r?.latex) insert({ type: 'rawInline', attrs: { latex: r.latex } });
-    },
     async footnote() {
       const r = await dialog({ title: 'Add footnote', ok: 'Add', fields: [{ name: 'text', label: 'Text', type: 'textarea', rows: 3 }], check: (v) => (v.text.trim() ? '' : 'Type the footnote first.') });
       if (r) insert({ type: 'rawInline', attrs: { latex: `\\footnote{${fromField(r.text.trim())}}` } });
@@ -216,35 +203,115 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
   /* ---------- toolbar ---------- */
 
   const names = () => (chapters ? ['Chapter', 'Section', 'Subsection', 'Subsubsection'] : ['Section', 'Subsection', 'Subsubsection', 'Paragraph heading']);
-  const style = h('select', {
-    id: 'text-style', 'aria-label': 'Text style',
-    onchange: () => {
-      const v = style.value;
-      const c = editor.chain().focus();
-      if (v === 'text') c.setParagraph().run();
-      else if (v === 'code') c.setCodeBlock().run();
-      else c.setHeading({ level: +v }).run();
-    },
-  });
-  const button = (label, title, run, active) => {
-    const b = h('button.tool', { type: 'button', title, 'aria-label': title, onmousedown: (e) => e.preventDefault(), onclick: run }, label);
-    b.active = active;
-    return b;
+  const chain = () => editor.chain().focus();
+  const LINES = { display: '\\text{left} = \\text{right}', align: 'a &= b + c \\\\\n  &= d', matrix: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', cases: 'f(x) = \\begin{cases} 1 & x > 0 \\\\ 0 & x \\le 0 \\end{cases}', fraction: '\\frac{a}{b}', sum: '\\sum_{i=1}^{n} x_i', integral: '\\int_{a}^{b} f(x)\\,dx' };
+  const equation = async (kind, env = 'equation') => { const r = await editMath({ isNew: true, env, latex: LINES[kind] ?? '' }); if (r) insert({ type: 'mathBlock', attrs: r }); };
+  const has = (name) => (editor.isActive(name) || undefined);
+  const mark = (name, label, keys) => ({ label, keys, checked: has(name), run: () => chain().toggleMark(name).run() });
+  const inline = (latex) => insert({ type: 'rawInline', attrs: { latex } });
+  const block = (latex) => insert({ type: 'rawBlock', attrs: { latex } });
+
+  const styleName = () => {
+    if (editor.isActive('codeBlock')) return 'Code block';
+    const { level } = editor.getAttributes('heading');
+    return editor.isActive('heading') && level ? names()[level - 1] ?? 'Heading' : 'Text';
   };
-  const mark = (label, title, name) => button(h(`span.t-${name}`, {}, label), title, () => editor.chain().focus().toggleMark(name).run(), () => editor.isActive(name));
-  const box = h('select', { id: 'box-kind', 'aria-label': 'Add a box', onchange: () => { const v = box.value; box.value = ''; if (v) actions.box(v); } }, h('option', { value: '' }, 'Box'), BOXES.map(([v, l]) => h('option', { value: v }, l)));
-  const buttons = [
-    mark('B', 'Bold (Ctrl+B)', 'bold'), mark('I', 'Italic (Ctrl+I)', 'italic'), mark('U', 'Underline (Ctrl+U)', 'underline'), mark('Code', 'Monospace', 'code'),
-    button('Link', 'Link', actions.link, () => editor.isActive('link')), h('i.sep'),
-    button('Bullets', 'Bulleted list', () => editor.chain().focus().toggleBulletList().run(), () => editor.isActive('bulletList')),
-    button('Numbers', 'Numbered list', () => editor.chain().focus().toggleOrderedList().run(), () => editor.isActive('orderedList')), h('i.sep'),
-    button('x²', 'Equation in the line', actions.math), button('Equation', 'Equation on its own line', actions.equation),
-    button('Image', 'Image with caption', actions.figure), button('Table', 'Table', actions.table), box,
-    button('Reference', 'Reference or citation', actions.reference), button('Footnote', 'Footnote', actions.footnote), button('LaTeX', 'Insert LaTeX code', actions.raw), h('i.sep'),
-    button('Undo', 'Undo (Ctrl+Z)', () => editor.chain().focus().undo().run()), button('Redo', 'Redo (Ctrl+Y)', () => editor.chain().focus().redo().run()),
-  ];
+  const SIDES = { flushleft: 'Left', center: 'Centred', flushright: 'Right' };
+  function aligned() {
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'envBlock' && SIDES[$from.node(d).attrs.name]) return { node: $from.node(d), pos: $from.before(d) };
+    return null;
+  }
+  function align(name) {
+    const at = aligned();
+    if (at && name) setAttrs(at.pos, { name });
+    else if (at) editor.view.dispatch(editor.state.tr.replaceWith(at.pos, at.pos + at.node.nodeSize, at.node.content));
+    else if (name) chain().wrapIn('envBlock', { name, args: '' }).run();
+    editor.commands.focus();
+  }
+  /** Changes the letters of the selected text and nothing else about it. */
+  function letters(change) {
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    const { tr } = editor.state;
+    const parts = [];
+    editor.state.doc.nodesBetween(from, to, (node, pos) => { if (node.isText) parts.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize), node, pos]); });
+    for (const [a, b, node, pos] of parts.reverse()) tr.replaceWith(a, b, editor.schema.text(change(node.text.slice(a - pos, b - pos)), node.marks));
+    tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(from, -1), tr.mapping.map(to)));
+    editor.view.dispatch(tr);
+  }
+  const some = (kind) => async () => {
+    changed.flush();
+    const { labels, cites } = getRefs();
+    const list = kind === 'cite' ? cites : labels;
+    const r = await chooseFrom(list.length ? { title: kind === 'cite' ? 'Add citation' : 'Add cross-reference', ok: 'Add', list, many: kind === 'cite' }
+      : { title: kind === 'cite' ? 'Add citation' : 'Add cross-reference', message: kind === 'cite' ? 'There are no sources yet. Add a .bib file to the project first.' : 'There is nothing to refer to yet. Give a heading, equation, figure or table a label first.' });
+    if (r?.length) inline(kind === 'cite' ? `\\cite{${r.join(',')}}` : `\\${kind}{${r[0]}}`);
+  };
+  const cannot = (name) => !editor.can().chain()[name]().run();
+
+  const tools = createToolbar([
+    [
+      { id: 'undo', icon: 'undo', label: 'Undo', keys: 'Ctrl+Z', run: () => chain().undo().run() },
+      { id: 'redo', icon: 'redo', label: 'Redo', keys: 'Ctrl+Y', run: () => chain().redo().run() },
+    ],
+    [{ id: 'style', icon: 'heading', label: 'Text style', text: styleName, menu: () => [
+      { label: 'Text', checked: has('paragraph'), run: () => chain().setParagraph().run() }, '-',
+      ...names().map((label, i) => ({ label, checked: editor.isActive('heading', { level: i + 1 }) || undefined, keys: `Ctrl+Alt+${i + 1}`, run: () => chain().setHeading({ level: i + 1 }).run() })), '-',
+      { label: 'Quote', checked: has('blockquote'), run: () => chain().toggleBlockquote().run() }, { label: 'Code block', checked: has('codeBlock'), run: () => chain().toggleCodeBlock().run() },
+    ] }],
+    [
+      { id: 'bold', icon: 'bold', label: 'Bold', keys: 'Ctrl+B', run: () => chain().toggleBold().run(), active: () => editor.isActive('bold') },
+      { id: 'italic', icon: 'italic', label: 'Italic', keys: 'Ctrl+I', run: () => chain().toggleItalic().run(), active: () => editor.isActive('italic') },
+      { id: 'underline', icon: 'underline', label: 'Underline', keys: 'Ctrl+U', run: () => chain().toggleUnderline().run(), active: () => editor.isActive('underline') },
+      { id: 'format', icon: 'text', label: 'More formatting', active: () => ['strike', 'code', 'smallcaps', 'sans', 'superscript', 'subscript'].some((n) => editor.isActive(n)), menu: () => [
+        mark('strike', 'Strikethrough', 'Ctrl+Shift+S'), mark('superscript', 'Superscript'), mark('subscript', 'Subscript'), '-',
+        mark('code', 'Monospace', 'Ctrl+E'), mark('smallcaps', 'Small capitals'), mark('sans', 'Sans serif'), '-',
+        { label: 'Change letters', disabled: editor.state.selection.empty, items: [{ label: 'UPPER CASE', run: () => letters((s) => s.toUpperCase()) }, { label: 'lower case', run: () => letters((s) => s.toLowerCase()) }, { label: 'Title Case', run: () => letters((s) => s.replace(/\p{L}[\p{L}\p{M}'’]*/gu, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())) }] }, '-',
+        { label: 'Clear formatting', run: () => chain().unsetAllMarks().run() },
+      ] },
+      { id: 'colour', icon: 'colour', label: 'Text colour', active: () => editor.isActive('colour'), menu: () => colourMenu((name) => (name ? chain().setMark('colour', { name }).run() : chain().unsetMark('colour').run())) },
+      { id: 'page', icon: 'palette', label: 'Colours of the page', menu: pageMenu },
+    ],
+    [
+      { id: 'lists', icon: 'bullets', label: 'Lists', active: () => editor.isActive('bulletList') || editor.isActive('orderedList'), menu: () => [
+        { label: 'Bulleted list', svg: TOOL_ICONS.bullets, checked: has('bulletList'), keys: 'Ctrl+Shift+8', run: () => chain().toggleBulletList().run() }, { label: 'Numbered list', svg: TOOL_ICONS.numbers, checked: has('orderedList'), keys: 'Ctrl+Shift+7', run: () => chain().toggleOrderedList().run() }, '-',
+        { label: 'One level in', keys: 'Tab', disabled: !editor.can().sinkListItem('listItem'), run: () => chain().sinkListItem('listItem').run() }, { label: 'One level out', keys: 'Shift+Tab', disabled: !editor.can().liftListItem('listItem'), run: () => chain().liftListItem('listItem').run() },
+      ] },
+      { id: 'align', icon: 'align', label: 'Alignment', active: () => !!aligned(), menu: () => [
+        { label: 'As the document', checked: !aligned() || undefined, run: () => align(null) }, '-',
+        ...Object.entries(SIDES).map(([name, label]) => ({ label, svg: TOOL_ICONS[{ flushleft: 'align', center: 'center', flushright: 'right' }[name]], checked: aligned()?.node.attrs.name === name || undefined, run: () => align(name) })),
+      ] },
+    ],
+    [
+      { id: 'equation', icon: 'equation', label: 'Equation', menu: () => [
+        { label: 'In the line', hint: 'You can also type it between dollar signs: $x^2$', run: actions.math }, { label: 'On its own line', run: actions.equation }, { label: 'Several lines, aligned', run: () => equation('align', 'align') }, '-',
+        { label: 'Fraction', run: () => equation('fraction') }, { label: 'Sum', run: () => equation('sum') }, { label: 'Integral', run: () => equation('integral') }, { label: 'Matrix', run: () => equation('matrix') }, { label: 'Cases', run: () => equation('cases') },
+      ] },
+      { id: 'symbol', icon: 'symbol', label: 'Symbol', menu: () => symbolMenu(({ sign, math, latex }) => { if (math) insert({ type: 'inlineMath', attrs: { latex: math } }); else if (latex) inline(latex); else insert(sign); }) },
+      { id: 'image', icon: 'image', label: 'Image with caption', run: actions.figure },
+      { id: 'table', icon: 'table', label: 'Table', active: () => editor.isActive('table'), menu: () => (editor.isActive('table') ? tableItems() : [
+        { custom: (done) => sizeGrid((rows, cols) => { done(); land(); chain().insertTable({ rows, cols, withHeaderRow: true }).run(); }) }, '-', { label: 'Other size', run: actions.table }]) },
+      { id: 'link', icon: 'link', label: 'Link', run: actions.link, active: () => editor.isActive('link') },
+    ],
+    [
+      { id: 'reference', icon: 'reference', label: 'References', menu: () => [
+        { label: 'Citation', run: some('cite') }, { label: 'Cross-reference', run: some('ref') }, { label: 'Equation number', hint: 'With brackets around it: (3)', run: some('eqref') }, { label: 'Page number', run: some('pageref') }, '-', { label: 'Footnote', run: actions.footnote }] },
+      { id: 'box', icon: 'box', label: 'Boxes', active: () => editor.isActive('envBlock') && !aligned(), menu: () => [
+        ...BOXES.map(([v, label]) => ({ label, run: () => actions.box(v) })), '-', { label: 'Slide', run: () => actions.box('frame') }] },
+      { id: 'insert', icon: 'plus', label: 'Insert', menu: () => [
+        { label: 'Line across the page', run: () => chain().setHorizontalRule().run() }, { label: 'Line break', keys: 'Shift+Enter', run: () => chain().setHardBreak().run() }, { label: 'Page break', run: () => block('\\newpage') }, { label: 'Space that does not break', run: () => insert('\u00a0') }, { label: 'Date of today', run: () => inline('\\today{}') }, '-',
+        { label: 'Table of contents', run: () => block('\\tableofcontents') }, { label: 'List of figures', run: () => block('\\listoffigures') }, { label: 'List of tables', run: () => block('\\listoftables') }, { label: 'Start of the appendix', run: () => block('\\appendix') }, '-',
+        { label: 'LaTeX code', run: actions.raw }] },
+    ],
+  ], 'Formatting');
   const contextBar = h('div.context', { hidden: true });
-  toolbar.append(h('div.tools', {}, style, ...buttons), contextBar);
+  toolbar.replaceChildren(tools.bar, contextBar);
+
+  function tableItems() {
+    const c = (label, name) => ({ label, disabled: cannot(name), run: () => chain()[name]().run() });
+    return [c('Row above', 'addRowBefore'), c('Row below', 'addRowAfter'), c('Column before', 'addColumnBefore'), c('Column after', 'addColumnAfter'), '-', c('Merge cells', 'mergeCells'), c('Split cell', 'splitCell'), c('First row is a heading', 'toggleHeaderRow'), '-', c('Delete row', 'deleteRow'), c('Delete column', 'deleteColumn'), c('Delete table', 'deleteTable')];
+  }
 
   /* ---------- options for the selected piece ---------- */
 
@@ -267,7 +334,7 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
 
   function contextItems({ node }) {
     const a = node.attrs;
-    const open = (label) => act(label, () => { const s = selected(); if (s) openNode(s.node, () => s.pos); });
+    const open = (label) => act(label, () => { const s = selected(); if (s) openNode(s.node, () => s.pos, true); });
     const remove = act('Delete', () => editor.chain().focus().deleteSelection().run());
     switch (node.type.name) {
       case 'heading': return [
@@ -283,8 +350,7 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
       case 'table': return [
         captionInput(a), labelInput(a, 'tab'),
         h('label', { htmlFor: 'c-ruling' }, 'Lines', h('select', { id: 'c-ruling', onchange: (e) => update({ ruling: e.target.value, cols: '' }) }, [['booktabs', 'Clean'], ['grid', 'Grid'], ['lines', 'Header only'], ['plain', 'None']].map(([v, l]) => h('option', { value: v, selected: v === a.ruling }, l)))),
-        act('Add row', () => editor.chain().focus().addRowAfter().run()), act('Add column', () => editor.chain().focus().addColumnAfter().run()),
-        act('Delete row', () => editor.chain().focus().deleteRow().run()), act('Delete column', () => editor.chain().focus().deleteColumn().run()), act('Delete table', () => editor.chain().focus().deleteTable().run())];
+        (() => { const b = h('button.tool.has-menu', { type: 'button', id: 'c-table', 'aria-haspopup': 'menu', onmousedown: (e) => e.preventDefault(), onclick: () => showMenu(b, tableItems()) }, 'Rows and columns'); return b; })()];
       case 'envBlock': {
         const items = [];
         if (a.name === 'frame' || a.name === 'block') {
@@ -297,15 +363,24 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
         return [...items, act('Remove box', () => { const s = selected(); if (s) editor.view.dispatch(editor.state.tr.replaceWith(s.pos, s.pos + s.node.nodeSize, s.node.content)); })];
       }
       case 'mathBlock': case 'inlineMath': return [open('Edit equation'), remove];
-      case 'rawBlock': case 'rawInline': return [h('span', {}, 'LaTeX code, kept exactly as written.'), open('Edit'), remove];
+      case 'rawBlock': case 'rawInline': return [h('strong', {}, node.type.name === 'rawInline' && /cite/i.test(a.latex) ? 'Citation' : 'LaTeX'), open('Edit'), remove];
       default: return null;
     }
   }
 
   let context = '';
+  // The bar above the text can appear or go when something is chosen. While the button of the mouse is down it waits,
+  // because the text would move away from under the pointer and the click would be lost.
+  let pressed = false;
+  parent.addEventListener('pointerdown', () => {
+    pressed = true;
+    const up = () => { pressed = false; removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); setTimeout(refresh); };
+    addEventListener('pointerup', up, true);
+    addEventListener('pointercancel', up, true);
+  }, true);
   function refresh() {
-    if (!style.isConnected) return;
-    const s = selected();
+    if (!tools?.bar.isConnected || pressed) return;
+    const s = used ? selected() : null;
     // Rebuild only when another piece is selected, so typing in these fields is not interrupted.
     const key = s ? `${s.node.type.name}@${s.pos}` : '';
     if (key !== context) {
@@ -314,24 +389,28 @@ export function createVisualEditor({ parent, toolbar, onChange, getRefs, images 
       contextBar.replaceChildren(...(items ?? []));
       contextBar.hidden = !items;
     }
-    const level = editor.getAttributes('heading').level;
-    const want = editor.isActive('codeBlock') ? 'code' : editor.isActive('heading') ? String(level) : 'text';
-    const kind = chapters ? 'c' : 's';
-    if (style.dataset.kind !== kind) {
-      style.dataset.kind = kind;
-      style.replaceChildren(h('option', { value: 'text' }, 'Text'), ...names().map((n, i) => h('option', { value: String(i + 1) }, n)), h('option', { value: 'code' }, 'Code block'));
-    }
-    style.value = want;
-    for (const b of buttons) if (b.active) b.classList.toggle('on', b.active());
+    tools.refresh();
+  }
+
+  /** Adds LaTeX at the cursor, as formatted pieces where that is possible. */
+  function insertLatex(latex, inline) {
+    if (inline) { insert({ type: 'rawInline', attrs: { latex } }); return; }
+    insert(parseDocument(latex, { chapters }).blocks.map((b) => {
+      try { const node = editor.schema.nodeFromJSON(b.node); node.check(); return node.toJSON(); } catch { return { type: 'rawBlock', attrs: { latex: b.src } }; }
+    }));
   }
 
   return {
-    editor, load, actions, insertFigure,
+    editor, load, actions, insertFigure, insertLatex,
+    /** The text that is selected. */
+    selection: () => { const { from, to } = editor.state.selection; return editor.state.doc.textBetween(from, to, ' '); },
+    /** The heading above the cursor, or null. */
+    heading: () => { let title = null; const { from } = editor.state.selection; editor.state.doc.forEach((n, at) => { if (at <= from && n.type.name === 'heading') title = n.textContent; }); return title; },
     flush: () => changed.flush(),
     /** Called after packages were added to the preamble. */
     syncHead: (source) => { if (origin?.head) origin.head = splitDocument(source.replace(/\r\n?/g, '\n')).head; },
     redraw: () => { const json = editor.getJSON(); loading = true; editor.commands.setContent(json, { emitUpdate: false }); loading = false; },
-    focus: () => editor.commands.focus(),
+    focus: () => editor.commands.focus(null, { scrollIntoView: false }),
     unload: () => { changed.flush(); origin = null; },
   };
 }

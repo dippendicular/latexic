@@ -12,6 +12,8 @@ const escapeUrl = (s) => s.replace(/[%#]/g, '\\$&').replace(/[{}\\\s]/g, encodeU
 const WRAP = {
   bold: (s) => `\\textbf{${s}}`, italic: (s) => `\\textit{${s}}`, code: (s) => `\\texttt{${s}}`,
   underline: (s) => `\\underline{${s}}`,
+  superscript: (s) => `\\textsuperscript{${s}}`, subscript: (s) => `\\textsubscript{${s}}`, smallcaps: (s) => `\\textsc{${s}}`, sans: (s) => `\\textsf{${s}}`,
+  colour: (s, m, ctx) => { ctx.packages.add('xcolor'); return `\\textcolor{${m.attrs.name}}{${s}}`; },
   strike: (s, _m, ctx) => { ctx.packages.add('ulem'); return `\\sout{${s}}`; },
   link: (s, m, ctx) => { ctx.packages.add('hyperref'); return `\\href{${escapeUrl(m.attrs.href)}}{${s}}`; },
 };

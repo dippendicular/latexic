@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { InputError, detectMain, readFolder, readZip, safePath, writeZip } from 'latexic-engine';
+import { InputError, detectMain, isHuge, isMade, readFolder, readZip, safePath, writeZip } from 'latexic-engine';
 
 const META = '.latexic';
 const text = (status, body) => new Response(body, { status });
@@ -151,8 +151,8 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
       for (const e of await readdir(folder, { withFileTypes: true })) {
         if (/^(node_modules|__pycache__|\..*)$/i.test(e.name) || e.name.endsWith('.tmp')) continue;
         const full = path.join(folder, e.name);
-        if (e.isDirectory()) await visit(full);
-        else if (e.isFile() && safePath(path.relative(dir, full))) names.add(safePath(path.relative(dir, full)));
+        if (e.isDirectory()) { if (!isMade(full)) await visit(full); }
+        else if (e.isFile() && safePath(path.relative(dir, full)) && (last.has(safePath(path.relative(dir, full))) || !isHuge(e.name, (await stat(full)).size))) names.add(safePath(path.relative(dir, full)));
       }
     };
     await visit(dir);
@@ -166,7 +166,7 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
   }
 
   async function openFolder() {
-    const picked = await pick('Open a folder with a LaTeX document');
+    const picked = await pick('Open a project folder');
     if (!picked) return null;
     const dir = await realpath(picked);
     const { home, known } = await ready();
@@ -178,7 +178,7 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
     if (!meta || places.has(meta.id)) {
       const files = await readFolder(dir);
       const main = detectMain(files);
-      if (!main) throw new InputError('There is no .tex file in this folder.');
+      if (!Object.keys(files).length) throw new InputError('There are no files in this folder that Latexic can open.');
       meta = { id: randomUUID(), name: path.basename(dir), main, updated: Date.now(), count: Object.keys(files).length };
       await writeMeta(dir, meta);
     }
@@ -247,7 +247,7 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
   }
 
   /** Answers POST /api/disk?op=...&id=... Requests for one project take turns. */
-  return (request, url) => {
+  const handle = (request, url) => {
     const id = url.searchParams.get('id') ?? '';
     const work = (lines.get(id) ?? Promise.resolve()).then(() => answer(request, url)).catch((e) => {
       if (!(e instanceof InputError) && e.code !== 'ENOENT') console.error(e);
@@ -256,4 +256,6 @@ export function createProjects({ stateFile, defaultHome, fallbackHome, pick, rev
     lines.set(id, work);
     return work;
   };
+  handle.folderOf = async (id) => { await ready(); return placeOf(id); };
+  return handle;
 }

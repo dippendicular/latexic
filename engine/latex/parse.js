@@ -2,12 +2,16 @@
 import { commandAt, readArgs, readEnv, readGroup, skipComment, splitTop } from './scan.js';
 
 export const MATH_ENVS = ['equation', 'equation*', 'align', 'align*', 'gather', 'gather*', 'multline', 'multline*', 'displaymath', 'eqnarray', 'eqnarray*', 'flalign', 'flalign*', 'alignat', 'alignat*'];
-export const BOX_ENVS = ['abstract', 'center', 'flushleft', 'flushright', 'theorem', 'lemma', 'proof', 'definition', 'corollary', 'proposition', 'remark', 'example', 'frame', 'block'];
+export const BOX_ENVS = ['abstract', 'center', 'flushleft', 'flushright', 'theorem', 'lemma', 'proof', 'definition', 'corollary', 'proposition', 'remark', 'example', 'frame', 'block', 'frontmatter', 'keyword', 'keywords'];
 export const HEADINGS = { chapters: ['chapter', 'section', 'subsection', 'subsubsection'], plain: ['section', 'subsection', 'subsubsection', 'paragraph'] };
 const HEADING_RE = /^\\(chapter|section|subsection|subsubsection|paragraph)(\*?)\s*(?=[[{])/;
-const BLOCK_COMMANDS = new Set(['maketitle', 'tableofcontents', 'listoffigures', 'listoftables', 'newpage', 'clearpage', 'cleardoublepage', 'pagebreak', 'bibliography', 'bibliographystyle', 'printbibliography', 'appendix', 'input', 'include', 'part', 'part*', 'vspace', 'vspace*', 'vfill', 'bigskip', 'medskip', 'smallskip', 'newcommand', 'renewcommand', 'setlength', 'setcounter', 'pagestyle', 'thispagestyle', 'pagenumbering', 'titlepage', 'frontmatter', 'mainmatter', 'backmatter', 'printindex', 'lstinputlisting', 'includepdf', 'addcontentsline']);
+const BLOCK_COMMANDS = new Set(['maketitle', 'tableofcontents', 'listoffigures', 'listoftables', 'newpage', 'clearpage', 'cleardoublepage', 'pagebreak', 'bibliography', 'bibliographystyle', 'printbibliography', 'appendix', 'input', 'include', 'part', 'part*', 'vspace', 'vspace*', 'vfill', 'bigskip', 'medskip', 'smallskip', 'newcommand', 'renewcommand', 'setlength', 'setcounter', 'pagestyle', 'thispagestyle', 'pagenumbering', 'titlepage', 'frontmatter', 'mainmatter', 'backmatter', 'printindex', 'lstinputlisting', 'includepdf', 'addcontentsline',
+  // What journals put in "frontmatter", and others write before \maketitle.
+  'title', 'subtitle', 'author', 'date', 'ead', 'address', 'affiliation', 'affil', 'cortext', 'fntext', 'tnotetext', 'journal', 'email', 'institute', 'orcid']);
 export const RULE = '\\noindent\\rule{\\linewidth}{0.4pt}';
-const MARKS = { textbf: 'bold', textit: 'italic', emph: 'italic', texttt: 'code', underline: 'underline', sout: 'strike' };
+const MARKS = { textbf: 'bold', textit: 'italic', emph: 'italic', texttt: 'code', underline: 'underline', sout: 'strike', textsuperscript: 'superscript', textsubscript: 'subscript', textsc: 'smallcaps', textsf: 'sans' };
+/** The colours that LaTeX knows by name. Others are defined in the document, so they stay as code. */
+export const COLOUR_NAMES = new Set(['black', 'darkgray', 'gray', 'lightgray', 'white', 'red', 'orange', 'yellow', 'brown', 'olive', 'lime', 'green', 'teal', 'cyan', 'blue', 'violet', 'purple', 'magenta', 'pink']);
 const ACCENTS = { "'": '\u0301', '`': '\u0300', '^': '\u0302', '"': '\u0308', '~': '\u0303', '=': '\u0304', '.': '\u0307', c: '\u0327', v: '\u030c', u: '\u0306', H: '\u030b', r: '\u030a', k: '\u0328' };
 const SYMBOLS = { textbackslash: '\\', textasciitilde: '~', textasciicircum: '^', textasciigrave: '`', ldots: '…', dots: '…', textendash: '–', textemdash: '—' };
 
@@ -111,6 +115,11 @@ export function parseInline(s, marks = []) {
         out.push(...parseInline(args[0].text, [...marks, mark]));
         return end;
       }
+    }
+    if (name === 'textcolor' && args.length === 2 && args.every((a) => a.type === '{') && COLOUR_NAMES.has(args[0].text) && args[1].text.trim() && !/\n\s*\n/.test(args[1].text) && !marks.some((m) => m.type === 'colour')) {
+      flush();
+      out.push(...parseInline(args[1].text, [...marks, { type: 'colour', attrs: { name: args[0].text } }]));
+      return end;
     }
     if (name === 'href' && args.length === 2 && args.every((a) => a.type === '{') && args[1].text.trim() && !marks.some((m) => m.type === 'link')) {
       const href = args[0].text.replace(/\\([%#&_~])/g, '$1');

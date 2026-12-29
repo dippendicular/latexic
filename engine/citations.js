@@ -34,7 +34,7 @@ export function readCitations(files) {
 
 /**
  * Resolves to { ok, citations: [{ key, places, missing, notes, suggestedDoi }], bibErrors, unused }.
- * With `online`, each entry is also looked up in Crossref and DataCite, one at a time.
+ * With `online`, each entry is also looked up in Crossref, DataCite and OpenAlex, one at a time.
  */
 export async function checkCitations(files, { online = false, fetch = globalThis.fetch } = {}) {
   const { library, cites } = readCitations(files);
