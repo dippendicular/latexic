@@ -39,11 +39,7 @@ tex.outline(files);
 tex.engines(); tex.templates(); tex.template_files("letter");
 ```
 
-An engine on another computer, instead of `start`:
-
-```cpp
-latexic::Client::connect("https://tex.example.org", key)
-```
+Use the client's `connect` operation to connect to an existing engine. Provide the service address and its authentication key; project files sent to that service leave the local device.
 
 ## Good to know
 

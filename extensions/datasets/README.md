@@ -4,7 +4,7 @@ Finds datasets that have a DOI, so that you can use and cite them properly.
 
 ## How to use it
 
-1. Choose where to look. *Zenodo* is quick. *DataCite* covers the datasets of many archives but can take half a minute.
+1. Choose where to look. *DataCite* covers datasets from multiple archives and can take time to respond. Zenodo search has returned HTTP 403 and may be unavailable.
 2. Search. Each result shows its licence. "No licence given" means that you should ask before you use the data.
 3. **Cite** adds it to your `.bib` file with its DOI and publisher, marked as a dataset, and puts `\cite{...}` at the cursor.
 

@@ -6,7 +6,7 @@ Gets a paper ready to hand in. Your paper itself is never changed: what is made 
 
 Choose a journal or conference. Each rule shows what is required, what was found, and what the publisher says about it. Some rules only you can check, such as the number of pages of the main text.
 
-The profiles that come along were read on the publisher's own page, and say when. Publishers change their rules, so open the page before you hand in. The one that is called an example is made up.
+Verified profiles record their publisher source and review date. Check the current publisher guidance before submission.
 
 **Profiles** lets you make your own from the guide of your journal, change a copy, and share it as a file. When you change a profile, its version goes up, and the report names the version it was made with.
 
@@ -28,22 +28,9 @@ Moves title, authors, affiliations, abstract, keywords and text to the class of 
 
 It does not have the templates of single journals, such as the one of IEEE Access.
 
-## A profile as a file
+## Profile format
 
-    {
-      "latexic-profile": 1,
-      "id": "my-journal",
-      "version": "1.0.0",
-      "venue": "My journal",
-      "type": "Article",
-      "source": "https://example.org/guide-for-authors",
-      "checked": "2026-12-29",
-      "effective": "2026",
-      "rules": [
-        { "check": "abstract.words", "max": 250, "quote": "no more than 250 words" },
-        { "check": "section", "name": "data" }
-      ]
-    }
+Profiles are JSON files identified by `latexic-profile`, `id`, `version`, and `venue`. Record the publisher's guidance URL and verification date in `source` and `checked`. The `rules` array contains the checks to apply. A profile created by a user is identified separately from a verified publisher profile.
 
 Rules with `min` and `max`: `title.characters`, `title.words`, `abstract.words`, `abstract.citations`, `text.words`, `keywords.count`, `figures.count`, `tables.count`, `displays.count`, `references.count`, `highlights.count`, `highlights.characters`, `pages`. Rules with `name` (data, interest, funding, ethics, authors, thanks, ai): `section`, `nosection`. Others: `anonymous`, `linenumbers`, `doi`, and `yourself` with a text in `about`.
 

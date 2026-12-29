@@ -52,7 +52,7 @@ async function main() {
   const out = `# Third-party notices
 
 LaTeXic is under AGPL-3.0-only (see [LICENSE](LICENSE)). What is listed here was made by others and stays under its own licence.
-This file is made by \`node scripts/maintenance/notices.mjs\`. What is still open is in [docs/LICENSING.md](docs/LICENSING.md#open-questions).
+This file is made by \`node scripts/maintenance/notices.mjs\`.
 
 ## Programs and data
 

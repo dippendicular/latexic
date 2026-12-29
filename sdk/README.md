@@ -18,7 +18,7 @@ Turn LaTeX and Typst into PDF from your own program. Import the package and star
 
 All packages do the same: compile text, files, folders and zips; tell what is wrong with file and line; check citations; read the headings; and give templates to start from.
 
-Building with an AI assistant? The README of each package has all that it needs: how to install, a first program and what to look out for.
+Each package README describes its installation, API, and operating requirements.
 
 The packages are not in the package registries yet. Until then, install them from this repository, as each README tells.
 
@@ -28,7 +28,7 @@ The packages are not in the package registries yet. Until then, install them fro
 
 ## For those who work on it
 
-- `node scripts/sdk-engine.mjs` puts the engine from `engine/` into every SDK. A test fails when they differ.
+- `node scripts/sdk/sdk-engine.mjs` puts the engine from `engine/` into every SDK. Regenerate the SDK bundles after engine changes.
 - `node sdk/test/run.mjs` lets every SDK do the same work and compares the answers.
 
 ## Licence

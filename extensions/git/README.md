@@ -5,7 +5,7 @@ Shows what changed in your project and lets you commit, push and pull without a 
 ## What you need
 
 - The desktop version of LaTeXic and [Git](https://git-scm.com).
-- To work with GitHub or GitLab, a repository there. Sign in once in a terminal, for example with `git push`; this extension uses that sign-in and never asks for a password.
+- To work with GitHub or GitLab, a repository there. Authenticate with the remote provider in a terminal; this extension uses that sign-in and never asks for a password.
 
 ## How to use it
 

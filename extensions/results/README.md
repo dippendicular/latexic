@@ -4,7 +4,7 @@ Keeps the numbers of your experiments in one place, and puts them into the text 
 
 ## How to use it
 
-1. Save your results as `results.json`, or as CSV files in a folder called `results`. Press **Make an example** to see one.
+1. Save your results as `results.json`, or as CSV files in a folder called `results`.
 2. Press **Set up in this document**. It adds `\usepackage{latexic-results}`.
 3. Write `\result{experiment_01.accuracy}` in the text, or press **Insert** beside a number.
 4. After the results have changed, press **Update numbers** and compile.
@@ -13,31 +13,13 @@ Nothing in your document or in the package changes until you press a button. LaT
 
 ## results.json
 
-    {
-      "format": { "default": "digits=2", "accuracy": "percent, digits=1" },
-      "experiments": {
-        "experiment_01": {
-          "title": "Baseline",
-          "meta": { "dataset": "MNIST", "split": "test", "seed": 1 },
-          "metrics": {
-            "accuracy": 0.871,
-            "loss": { "value": 0.412, "std": 0.013 },
-            "time": { "value": 12.5, "unit": "ms" }
-          }
-        }
-      }
-    }
+The file can define `format` settings and an `experiments` object. Each experiment can contain a title, metadata, and metrics. A metric may be a number or an object with a value, standard deviation, and unit.
 
-The short form `{ "experiment_01": { "accuracy": 0.871 } }` works too. Metrics inside others are named with dots: `\result{experiment_01.test.f1}`.
+The file also accepts a direct mapping of experiment names to metrics. Use dot-separated names to refer to nested metrics.
 
 ## CSV
 
-Either one experiment in each row, with its name in the first column:
-
-    experiment,accuracy,loss
-    baseline,0.871,0.412
-
-or one number in each row, with the columns `experiment`, `metric` and `value` (and `std` and `unit`). Columns called dataset, split, seed, commit, date, updated or note are shown as details.
+CSV files can contain one experiment per row, with its name in the first column, or one measurement per row with `experiment`, `metric`, and `value` columns. Optional `std` and `unit` columns describe uncertainty and units. Dataset, split, seed, commit, date, updated, and note columns are treated as metadata.
 
 ## Formats
 

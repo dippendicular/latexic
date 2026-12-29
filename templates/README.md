@@ -30,8 +30,8 @@ TeX Live, through the engine, and stays under the licence of its authors. LaTeXi
 - The four templates for publishers only *use* the class of the publisher. Their text is not copied from a template of the publisher, and
   the publishers have not approved them. The names IEEE, ACM, Elsevier and Springer belong to their owners.
 - The licences of the classes are as [CTAN](https://ctan.org) stated them on 29 December 2026. The package bundle can hold other versions, which were not
-  compared one by one; for `llncs` that is an [open question](../docs/LICENSING.md#open-questions).
-- The entries in `references.bib` name real publications as examples.
+  compared one by one; the licence of bundled `llncs` versions remains to be reviewed.
+- The bibliography entries identify published works.
 
 ## Adding a template
 

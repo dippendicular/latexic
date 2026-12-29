@@ -2,9 +2,7 @@
 
 Thank you for helping. Reports of bugs, ideas, and corrections to a guideline of a publisher (with a link to its own page) are welcome now.
 
-**Code from others is not merged yet.** It first needs a contributor agreement, so that LaTeXic can stay under AGPL-3.0 and also be offered under other
-licences. [CLA.md](CLA.md) is a **draft** that the project owner has not approved. It is not in force and nobody is asked to sign it. This page will say when that changes. Until then,
-please open an issue instead of a pull request with code.
+External code contributions are not being merged yet. Please open an issue to discuss a proposed change.
 
 ## Sharing a template
 
@@ -24,10 +22,10 @@ npm start       # builds and opens the app
 npm test        # lint and tests
 ```
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the parts and [CLAUDE.md](CLAUDE.md) holds the rules of the repository. A fix comes with a test that fails without it.
+The repository layout is described in the [README](README.md). Include enough information for a maintainer to understand and review the change.
 
 ## What to look at for licences
 
 - Your own work only. Name anything that comes from elsewhere, with its licence, before it goes in.
 - After a change of dependencies run `node scripts/maintenance/notices.mjs`.
-- Templates go in under CC0-1.0 and get a row in the [inventory](templates/README.md). See [docs/LICENSING.md](docs/LICENSING.md).
+- Templates go in under CC0-1.0 and get a row in the [inventory](templates/README.md).

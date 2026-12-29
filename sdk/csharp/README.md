@@ -34,11 +34,7 @@ await tex.OutlineAsync(files);
 await tex.EnginesAsync(); await tex.TemplatesAsync(); await tex.TemplateAsync("letter");
 ```
 
-An engine on another computer, instead of `start`:
-
-```csharp
-Client.Connect("https://tex.example.org", key)
-```
+Use the client's `connect` operation to connect to an existing engine. Provide the service address and its authentication key; project files sent to that service leave the local device.
 
 ## Good to know
 

@@ -1,108 +1,51 @@
-# latexic-engine
+# LaTeXic Engine
 
-Turns LaTeX into PDF without a window: from Node, from any language over HTTP, or from the command line. The Latexic desktop app, web app and command are built on it.
+LaTeXic Engine provides compilation and document-processing services for the desktop application, command line, HTTP API, and language SDKs. Node.js 22 or later is required.
 
-- Compiles text, folders and zips, and finds the main document itself
-- Reports problems with their file and line
-- Compiles the same project again in one pass where possible
-- Finds the source line behind a place in the PDF
-- Checks citations against the `.bib` files, and against Crossref and DataCite if you ask
-- Comes with templates for papers, resumes, letters and slides
+## Capabilities
 
-It needs Node 22 or later on Windows, Linux or macOS. There is no need to install TeX: the first compile downloads [Tectonic](https://tectonic-typesetting.github.io) and Biber (`setup()` does it earlier). LaTeX packages are downloaded when a document first uses them, and kept.
+The engine accepts project folders, ZIP archives, and in-memory files. It selects a main document when one is not specified, compiles LaTeX or Typst, reports diagnostics with file and line information, and provides SyncTeX navigation when available. Citation checks, document outlines, project templates, and program execution are also available through the applicable interface.
 
-The package is not on npm yet. In this repository, make a file you can install anywhere:
+Tectonic is the default LaTeX engine. Typst is used for Typst documents. pdfLaTeX, XeLaTeX, and LuaLaTeX require an installed distribution and explicit availability in the service configuration. The engine does not switch compilers without a request. Tectonic, Biber, Typst, and LaTeX packages may be downloaded when first needed.
 
-```sh
-npm pack -w latexic-engine
-npm install /path/to/latexic-engine-0.4.0.tgz
-```
+## Installation
 
-## From Node (and Electron)
+The engine is not published to npm. From the repository, `npm pack -w latexic-engine` creates an installable archive. Install that archive with the package manager in the target project. The packaged engine includes the template package; it still requires its declared runtime dependencies.
 
-```js
-import { writeFile } from 'node:fs/promises';
-import { createEngine } from 'latexic-engine';
+## Node.js API
 
-const engine = createEngine();
-const result = await engine.compile({
-  files: { 'main.tex': '\\documentclass{article}\\begin{document}Hello\\end{document}' },
-});
-if (result.ok) await writeFile('main.pdf', result.pdf);
-else console.log(result.problems); // [{ severity, file, line, message }]
-await engine.close();
-```
+Import `createEngine` from `latexic-engine`. Create an engine instance, call `compile` with project files or a path, and close the instance when it is no longer needed. The compile result reports `ok`, the PDF when available, diagnostics, and source navigation. A PDF may exist even when compilation reports errors; check `ok` before treating it as a successful result.
 
-`compile` also takes `path` (a `.tex` file, folder or zip), `main`, `onProgress`, `onPreview` and `signal`. Pass the same `id` each time you compile the same project: later compiles are faster, and a new one replaces one still running.
+Pass a stable project `id` to reuse compilation state. The API also accepts a main file, engine selection, progress callbacks, and an abort signal. Public types are documented in [api/index.d.ts](api/index.d.ts). In Electron, run the engine in the main process.
 
-`result.sourceAt(page, x, y)` gives `{ file, line }` for a place on a page, in points from its top left. All types are in [index.d.ts](index.d.ts).
+## Command-line service
 
-In Electron, use it in the main process, not in a window.
+`latexic serve` starts the HTTP service on the local interface, using port 4681 by default. `--port` selects a port. Binding a non-local address with `--host` requires `LATEXIC_API_KEY`. `--engines` controls additional compilers offered by the service.
 
-## From any language, over HTTP
+`latexic serve --attached` is intended for a parent program. It selects an available port unless one is supplied, prints the service address as JSON, and shuts down when the parent closes its input. The [SDK documentation](../sdk/README.md) describes clients that manage this lifecycle.
 
-```sh
-npx latexic serve                                       # this computer only, port 4681
-LATEXIC_API_KEY=choose-a-long-key npx latexic serve --host 0.0.0.0   # other computers too
-```
+## HTTP API
 
-| Request | Answer |
+Send project content as a ZIP, a LaTeX document, or JSON containing project files. A configured key is supplied using the `Authorization: Bearer` header. The health endpoint does not require a key.
+
+| Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/compile` | `{ ok, main, seconds, passes, problems, pdf }`, with the PDF in base64 |
-| `POST /v1/compile` with `Accept: application/pdf` | The PDF, or status 422 with `problems` |
-| `POST /v1/citations` | `{ ok, citations, bibErrors, unused }`; add `?online` to look entries up |
-| `POST /v1/outline` | The headings of each `.tex` file |
-| `GET /v1/templates`, `GET /v1/templates/<id>?format=zip` | The templates, and one of them as a project |
-| `GET /v1/health` | `{ ok: true }`; needs no key |
+| `POST /v1/compile` | Compile a project and return diagnostics and PDF data |
+| `POST /v1/citations` | Check citations; `online` enables external lookups |
+| `POST /v1/outline` | Return document headings |
+| `GET /v1/engines` | List configured engines and availability |
+| `GET /v1/templates` | List available templates |
+| `GET /v1/templates/<id>` | Retrieve a template; `format=zip` returns a project archive |
+| `GET /v1/health` | Check service availability |
 
-Send a project in one of three ways: a zip (`application/zip`), one document (`application/x-tex`), or JSON:
+Compilation accepts `main`, `project`, `engine`, `log`, `synctex`, and `allowErrors` query parameters. Request `application/pdf` to receive a PDF response instead of JSON. `allowErrors` permits returning a PDF produced alongside compilation errors.
 
-```json
-{ "main": "main.tex", "files": { "main.tex": "...", "logo.png": { "base64": "..." } } }
-```
+For integration into a Node.js server, `createApi` from `latexic-engine/http` provides a request handler. The Docker application exposes the engine API when `LATEXIC_API_KEY` is configured. Its web interface has no sign-in, so keep the service on a private interface.
 
-Add these to the address of a compile when you need them:
+## Security and data
 
-- `main=paper.tex`: the main document, for zips
-- `project=my-paper`: a name for the project, so that compiling it again is faster
-- `log`: include the TeX log
-- `synctex`: include the SyncTeX data
-- `allowErrors`: give the PDF even if there were errors
+TeX documents can read files accessible to the process account. Shell commands are disabled for the restricted compilation paths, and compilation time is limited. Windows Tectonic compilation adds restricted write access; Linux, macOS, and other TeX distributions have different protection. Isolate untrusted documents in an environment without private files. Project data sent to a remote service leaves the local device.
 
-With a key, send `Authorization: Bearer <key>`.
+## Licence
 
-curl:
-
-```sh
-curl --data-binary @paper.zip -H "Content-Type: application/zip" -H "Accept: application/pdf" http://127.0.0.1:4681/v1/compile -o paper.pdf
-```
-
-Python:
-
-```python
-import base64, json, urllib.request
-
-body = json.dumps({"files": {"main.tex": r"\documentclass{article}\begin{document}Hello\end{document}"}}).encode()
-request = urllib.request.Request("http://127.0.0.1:4681/v1/compile", body, {"Content-Type": "application/json"})
-result = json.load(urllib.request.urlopen(request))
-if result["ok"]:
-    open("main.pdf", "wb").write(base64.b64decode(result["pdf"]))
-else:
-    print(result["problems"])
-```
-
-To answer the same requests inside your own server, use `createApi(engine, { key })` from `latexic-engine/http`. It is a function from `Request` to `Response`.
-
-## In Docker
-
-The Latexic image answers these requests when it has a key:
-
-```sh
-docker run -p 127.0.0.1:4680:4680 -e LATEXIC_API_KEY=choose-a-long-key latexic:0.4.0
-```
-
-The web app is on the same port and has no sign-in, so keep that port private.
-
-## Documents from people you do not trust
-
-TeX is a programming language. The engine turns off shell commands, limits the time of each pass, and on Windows keeps the TeX program from writing outside its own folders. On Linux and macOS the operating system does not add that last protection, and on every system a document may be able to read files that the engine's user can read. For a public service, run it in a container that holds nothing private.
+The engine is distributed under [AGPL-3.0-only](LICENSE). Documents processed by the engine remain the property of their authors.
