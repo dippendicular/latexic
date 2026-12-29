@@ -1,0 +1,226 @@
+// The LaTeX source editor.
+import { EditorState, Compartment } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, hoverTooltip, highlightWhitespace, highlightTrailingWhitespace, scrollPastEnd } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, indentOnInput, indentUnit } from '@codemirror/language';
+import { stex } from '@codemirror/legacy-modes/mode/stex';
+import { python } from '@codemirror/legacy-modes/mode/python';
+import { javascript, json } from '@codemirror/legacy-modes/mode/javascript';
+import { c, cpp, java } from '@codemirror/legacy-modes/mode/clike';
+import { r } from '@codemirror/legacy-modes/mode/r';
+import { go } from '@codemirror/legacy-modes/mode/go';
+import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, snippetCompletion, snippet } from '@codemirror/autocomplete';
+import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search';
+import { setDiagnostics, lintGutter } from '@codemirror/lint';
+import { tags as t } from '@lezer/highlight';
+
+const MODES = { py: python, js: javascript, mjs: javascript, cjs: javascript, json, c, h: c, cpp, cc: cpp, java, r, go, tex: stex, sty: stex, cls: stex, ltx: stex, bib: stex, tikz: stex };
+const colours = HighlightStyle.define([
+  { tag: [t.tagName, t.keyword], color: 'var(--syn-command)' },
+  { tag: [t.atom, t.number, t.special(t.variableName)], color: 'var(--syn-value)' },
+  { tag: [t.string], color: 'var(--syn-string)' },
+  { tag: t.comment, color: 'var(--syn-comment)', fontStyle: 'italic' },
+  { tag: [t.bracket], color: 'var(--syn-bracket)' },
+  { tag: t.invalid, color: 'var(--error)' },
+]);
+
+const command = (label, template, detail) => snippetCompletion(template, { label, detail, type: 'function' });
+const COMMANDS = [
+  ...['chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'textbf', 'textit', 'emph', 'underline', 'texttt', 'textsc', 'footnote', 'caption', 'label', 'url', 'input', 'include', 'usepackage', 'bibliography', 'bibliographystyle', 'title', 'author', 'date', 'sqrt', 'mathbb', 'mathcal', 'mathbf', 'mathrm', 'text', 'overline', 'hat', 'bar', 'vec', 'tilde', 'dot'].map((c) => command(`\\${c}`, `\\${c}{\${}}`)),
+  command('\\frac', '\\frac{${a}}{${b}}'), command('\\href', '\\href{${url}}{${text}}'), command('\\includegraphics', '\\includegraphics[width=${0.8}\\linewidth]{${file}}'),
+  command('\\newcommand', '\\newcommand{\\${name}}{${definition}}'), command('\\sum', '\\sum_{${i=1}}^{${n}}'), command('\\int', '\\int_{${a}}^{${b}}'), command('\\left( \\right)', '\\left( ${} \\right)'),
+  ...['item', 'maketitle', 'tableofcontents', 'newpage', 'clearpage', 'centering', 'today', 'noindent', 'hline', 'toprule', 'midrule', 'bottomrule', 'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'theta', 'lambda', 'mu', 'pi', 'rho', 'sigma', 'tau', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Sigma', 'Phi', 'Psi', 'Omega', 'infty', 'partial', 'nabla', 'cdot', 'times', 'leq', 'geq', 'neq', 'approx', 'equiv', 'in', 'subset', 'cup', 'cap', 'forall', 'exists', 'to', 'rightarrow', 'Rightarrow', 'ldots', 'cdots', 'quad'].map((c) => ({ label: `\\${c}`, type: 'keyword' })),
+];
+const ENVIRONMENTS = ['itemize', 'enumerate', 'equation', 'equation*', 'align', 'align*', 'figure', 'table', 'tabular', 'center', 'quote', 'verbatim', 'abstract', 'theorem', 'lemma', 'proof', 'definition', 'frame', 'tikzpicture', 'matrix', 'pmatrix', 'bmatrix', 'cases'];
+
+function completions(getRefs) {
+  return (ctx) => {
+    const line = ctx.state.doc.lineAt(ctx.pos);
+    const before = line.text.slice(0, ctx.pos - line.from);
+    const arg = /\\([a-zA-Z]+)\*?(?:\[[^\]]*\])*\{([^{}]*)$/.exec(before);
+    if (arg) {
+      const [, cmd, typed] = arg;
+      const last = typed.split(',').pop().trimStart();
+      const list = (options, type) => ({ from: ctx.pos - last.length, options: options.map((label) => ({ label, type })), validFor: /^[^{},]*$/ });
+      if (/ref$/i.test(cmd)) return list(getRefs().labels, 'constant');
+      if (/cite/i.test(cmd)) return list(getRefs().cites, 'constant');
+      if (/^(includegraphics|input|include|bibliography|addbibresource)$/.test(cmd)) return list(getRefs().paths(cmd), 'text');
+      if (cmd === 'begin') {
+        return {
+          from: ctx.pos - typed.length, validFor: /^[\w*]*$/,
+          options: ENVIRONMENTS.map((label) => ({
+            label, type: 'type',
+            apply: (view, _c, from, to) => {
+              const closed = view.state.sliceDoc(to, to + 1) === '}' ? 1 : 0;
+              snippet(`${label}}\n  \${}\n\\end{${label}}`)(view, null, from, to + closed);
+            },
+          })),
+        };
+      }
+      return null;
+    }
+    const word = ctx.matchBefore(/\\[a-zA-Z]*/);
+    return word && (word.text.length > 1 || ctx.explicit) ? { from: word.from, options: COMMANDS, validFor: /^\\[a-zA-Z]*$/ } : null;
+  };
+}
+
+// Loaded only for people who choose them.
+const KEYS = {
+  vim: () => import('@replit/codemirror-vim').then(({ vim, Vim }) => { Vim.defineEx('write', 'w', () => dispatchEvent(new Event('latexic-save'))); return vim({ status: true }); }),
+  emacs: () => import('@replit/codemirror-emacs').then(({ emacs }) => emacs()),
+};
+const loadedKeys = {};
+
+export function createCodeEditor(parent, { onChange, getRefs, readOnly = false, onContext, onFiles, hover }) {
+  const complete = completions(getRefs);
+  const languages = new Map();
+  const languageFor = (name) => {
+    const mode = MODES[name.split('.').pop().toLowerCase()];
+    if (!mode) return [];
+    if (!languages.has(mode)) languages.set(mode, StreamLanguage.define(mode));
+    return languages.get(mode);
+  };
+  const inTex = () => path === null || /\.(tex|sty|cls|ltx|tikz)$/i.test(path);
+  // What the settings can change, in the open file and in the others that were opened before.
+  const chosen = new Compartment();
+  let config = { numbers: true, wrap: true, activeLine: true, brackets: true, complete: true, indent: 2, codeSpell: false, keys: 'standard', blink: true, spaces: 'none', matchBrackets: true, sameWords: true, pastEnd: false, indentTab: false };
+  const configured = () => [
+    (!readOnly && loadedKeys[config.keys]) || [],
+    config.numbers ? lineNumbers() : [], config.wrap ? EditorView.lineWrapping : [], indentUnit.of(config.indentTab ? '\t' : ' '.repeat(config.indent)), EditorState.tabSize.of(config.indent),
+    EditorView.contentAttributes.of({ 'aria-label': 'LaTeX source', spellcheck: String(!readOnly && config.codeSpell) }),
+    drawSelection({ cursorBlinkRate: config.blink ? 1200 : 0 }), config.matchBrackets ? bracketMatching() : [], config.sameWords ? highlightSelectionMatches() : [],
+    config.spaces === 'all' ? highlightWhitespace() : config.spaces === 'trailing' ? highlightTrailingWhitespace() : [],
+    readOnly ? [] : [
+      config.pastEnd ? scrollPastEnd() : [],
+      config.activeLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [], config.brackets ? closeBrackets() : [],
+      config.complete ? autocompletion({ override: [(ctx) => (inTex() ? complete(ctx) : null)], icons: false }) : [],
+    ],
+  ];
+  const extensions = () => [
+    chosen.of(configured()), highlightSpecialChars(), history(), indentOnInput(),
+    syntaxHighlighting(colours), search({ top: true }),
+    readOnly ? [EditorState.readOnly.of(true)] : [
+      lintGutter(),
+      hoverTooltip((v, pos) => {
+        const hit = hover?.(v.state.doc.toString(), pos);
+        return hit ? { pos: hit.start, end: hit.end, above: true, create: () => ({ dom: hit.dom }) } : null;
+      }, { hideOnChange: true }),
+      EditorView.domEventHandlers({
+        contextmenu: (e, v) => {
+          const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+          if (pos === null || !onContext?.(v.state.doc.toString(), pos)) return false;
+          e.preventDefault();
+          return true;
+        },
+        drop: (e) => take(e, e.dataTransfer),
+        paste: (e) => take(e, e.clipboardData),
+      }),
+      EditorView.updateListener.of((u) => { if (u.docChanged && !quiet) onChange(); }),
+    ],
+    keymap.of([
+      { key: 'Mod-b', run: () => { if (inTex()) surround('\\textbf{', '}'); return true; } },
+      { key: 'Mod-i', run: () => { if (inTex()) surround('\\textit{', '}'); return true; } },
+      ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
+    ]),
+  ];
+  function take(event, data) {
+    const files = [...(data?.files ?? [])];
+    // Text copied from Word also carries a picture of itself; keep the text.
+    if (!files.length || (event.type === 'paste' && data.types.includes('text/plain'))) return false;
+    event.preventDefault();
+    if (event.type === 'drop') { const at = view.posAtCoords({ x: event.clientX, y: event.clientY }); if (at !== null) view.dispatch({ selection: { anchor: at } }); }
+    onFiles(files);
+    return true;
+  }
+  let quiet = false;
+  let path = null;
+  let eol = '\n';
+  // Each file keeps its own cursor and undo history.
+  let states = new Map();
+  const view = new EditorView({ parent, state: EditorState.create({ extensions: [extensions(), languageFor('x.tex')] }) });
+
+  function surround(before, after) {
+    const { from, to } = view.state.selection.main;
+    const text = view.state.sliceDoc(from, to);
+    view.dispatch({ changes: { from, to, insert: before + text + after }, selection: { anchor: from + before.length, head: from + before.length + text.length }, scrollIntoView: true });
+    view.focus();
+  }
+
+  return {
+    view, surround,
+    configure(next) {
+      config = { ...config, ...next };
+      const { keys } = config;
+      if (!readOnly && KEYS[keys] && !loadedKeys[keys]) KEYS[keys]().then((ext) => { loadedKeys[keys] = ext; if (config.keys === keys) this.configure({}); }, (e) => console.error(e));
+      const effects = chosen.reconfigure(configured());
+      for (const [name, s] of states) states.set(name, s.update({ effects }).state);
+      view.dispatch({ effects });
+      view.requestMeasure();
+    },
+    open(name, text) {
+      if (path !== null) states.set(path, view.state);
+      path = name;
+      eol = text.includes('\r\n') ? '\r\n' : '\n';
+      const doc = text.replace(/\r\n?/g, '\n');
+      quiet = true;
+      view.setState(states.get(name) ?? EditorState.create({ doc, extensions: [extensions(), languageFor(name)] }));
+      if (view.state.doc.toString() !== doc) this.replace(doc);
+      quiet = false;
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+    },
+    /** Swaps in new text while touching only the part that differs. */
+    replace(doc) {
+      const old = view.state.doc.toString();
+      let a = 0;
+      while (a < old.length && a < doc.length && old[a] === doc[a]) a++;
+      let b = 0;
+      while (b < old.length - a && b < doc.length - a && old[old.length - 1 - b] === doc[doc.length - 1 - b]) b++;
+      if (a === old.length && a === doc.length) return null;
+      view.dispatch({ changes: { from: a, to: old.length - b, insert: doc.slice(a, doc.length - b) } });
+      return a;
+    },
+    text: () => view.state.doc.toString().replace(/\n/g, eol),
+    insert(text, block = false) {
+      const { from, to } = view.state.selection.main;
+      if (block) {
+        const at = this.blockPlace();
+        snippet(at.lead + text + at.trail)(view, null, at.from, at.to);
+      } else snippet(text)(view, null, from, to);
+      view.focus();
+    },
+    /** Where a figure, table or similar goes: on an empty line as it is, otherwise after the current line. */
+    blockPlace() {
+      const line = view.state.doc.lineAt(view.state.selection.main.to);
+      return line.text.trim() ? { from: line.to, to: line.to, lead: '\n', trail: '' } : { from: line.from, to: line.to, lead: '', trail: '' };
+    },
+    insertBlock(text) {
+      const at = this.blockPlace();
+      const insert = at.lead + text;
+      view.dispatch({ changes: { from: at.from, to: at.to, insert }, selection: { anchor: at.from + insert.length }, scrollIntoView: true });
+      view.focus();
+    },
+    /** Shows a line and marks it for a moment. */
+    flash(line) {
+      this.goto(line);
+      requestAnimationFrame(() => {
+        const row = view.domAtPos(view.state.selection.main.head).node;
+        const el = (row.nodeType === 1 ? row : row.parentElement)?.closest('.cm-line');
+        el?.animate([{ backgroundColor: 'var(--flash)' }, { backgroundColor: 'transparent' }], { duration: 1200, easing: 'ease-out' });
+      });
+    },
+    goto(line) {
+      const l = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
+      view.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'center' }) });
+      view.focus();
+    },
+    show(pos) { view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'center' }) }); },
+    problems(list) {
+      const doc = view.state.doc;
+      view.dispatch(setDiagnostics(view.state, list.filter((p) => p.line && p.line <= doc.lines).map((p) => {
+        const l = doc.line(p.line);
+        return { from: l.from + /^\s*/.exec(l.text)[0].length, to: l.to, severity: p.severity, message: p.message };
+      }).sort((a, b) => a.from - b.from)));
+    },
+    forget(name) { if (name === undefined) { states = new Map(); path = null; } else { states.delete(name); if (path === name) path = null; } },
+  };
+}

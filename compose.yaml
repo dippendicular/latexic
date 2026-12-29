@@ -1,0 +1,17 @@
+services:
+  latexic:
+    build: .
+    image: latexic:0.3.0
+    # Only this computer can open it. Latexic has no accounts, so think before changing this.
+    ports: ["127.0.0.1:4680:4680"]
+    volumes: ["latexic-data:/data"]
+    # Set LATEXIC_API_KEY to also answer other programs under /v1/ (see engine/README.md).
+    environment: ["LATEXIC_API_KEY=${LATEXIC_API_KEY:-}"]
+    init: true
+    restart: unless-stopped
+    # Documents are run by TeX, so give the container no more than it needs.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+volumes:
+  latexic-data:

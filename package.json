@@ -1,0 +1,101 @@
+{
+  "name": "latexic",
+  "productName": "Latexic",
+  "version": "0.3.0",
+  "description": "LaTeX editor and PDF compiler with a code view and a visual writer",
+  "author": "Latexic",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "setup": "node scripts/fetch-engine.mjs && node scripts/warm-cache.mjs && node scripts/template-thumbs.mjs --cache-only",
+    "build": "node scripts/copy-vendor.mjs && vite build",
+    "web": "npm run build && node server/web.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test test/*.test.mjs",
+    "dist": "npm run build && electron-builder --win",
+    "pack": "npm run build && node scripts/pack.mjs"
+  },
+  "build": {
+    "appId": "app.latexic.desktop",
+    "files": [
+      "dist/**",
+      "!dist/latexic_*.png",
+      "server/handler.mjs",
+      "electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor",
+        "to": "vendor"
+      },
+      {
+        "from": "server/mcp.mjs",
+        "to": "mcp.mjs"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png",
+      "extraFiles": [
+        {
+          "from": "cli/latexic.cmd",
+          "to": "latexic-cli.cmd"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Latexic-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Latexic-Portable-${version}.${ext}"
+    },
+    "directories": {
+      "output": "release"
+    }
+  },
+  "dependencies": {
+    "latexic-engine": "0.3.0"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@fontsource-variable/fira-code": "^6.0.0",
+    "@fontsource/fira-sans": "^6.0.1",
+    "@lezer/highlight": "^1.2.5",
+    "@replit/codemirror-emacs": "^6.1.0",
+    "@replit/codemirror-vim": "^6.4.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-code": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/extension-table": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "codemirror": "^6.0.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.4",
+    "katex": "^0.19.4",
+    "mathlive": "^0.111.4",
+    "pdfjs-dist": "^6.5.438",
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "engine"
+  ]
+}

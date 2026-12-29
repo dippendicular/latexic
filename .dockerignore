@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.mjs
+!scripts
+!src
+!server
+!engine
+!public
+!cli
+!electron
+!build/icon.png
+public/vendor
+public/latexic_*.png

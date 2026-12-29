@@ -1,0 +1,272 @@
+// Runs Tectonic on a set of project files.
+//
+// TeX documents can name any output path, including "../../somewhere", and Tectonic honours it even
+// with --untrusted. On Windows the engine therefore runs at low integrity: the OS refuses its writes
+// everywhere except the folders labelled for it here.
+import { spawn, execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { access, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { safePath } from './archive.mjs';
+import { parseProblems } from './problems.mjs';
+
+const run = promisify(execFile);
+const WIN = process.platform === 'win32';
+const EXE = WIN ? '.exe' : '';
+const MAX_PASSES = 5;
+// What LaTeX and its helpers write for the next pass to read.
+const REFERENCE_FILE = /\.(aux|bbl|bcf|run\.xml|toc|lof|lot|lol|loa|out|nav|snm|vrb|thm|tdo|brf|idx|ind|glo|gls|acn|acr|ist|ent|mtc\d*|maf)$/i;
+const digest = (data) => createHash('sha1').update(data).digest('hex');
+const TIMEOUT = 15 * 60 * 1000;
+const minutes = (ms) => { const n = Math.round(ms / 6000) / 10; return n < 1 ? `${Math.round(ms / 1000)} seconds` : `${n} ${n === 1 ? 'minute' : 'minutes'}`; };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const exists = (p) => access(p).then(() => true, () => false);
+
+const ICACLS = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe');
+async function allowEngineWrites(target, isDir = true) {
+  if (WIN) await run(ICACLS, [target, '/setintegritylevel', isDir ? '(OI)(CI)Low' : 'Low'], { windowsHide: true });
+}
+
+async function copyIfChanged(from, to) {
+  const [a, b] = await Promise.all([stat(from), stat(to).catch(() => null)]);
+  if (b?.size === a.size) return;
+  const temp = `${to}.${process.pid}.new`;
+  await copyFile(from, temp);
+  await rename(temp, to);
+}
+
+let made = 0; // compilers in this process, which must not share folders either
+/** With `shared`, several processes can use the same `dataDir` at once; call `dispose` when done. */
+export function createCompiler({ vendorDir, dataDir, shared = false, timeLimit = TIMEOUT }) {
+  const own = shared ? `-${process.pid}-${++made}` : '';
+  const dirs = Object.fromEntries(['bin', 'cache', 'tmp', 'work', 'out'].map((d) => [d, path.join(dataDir, 'engine', d + (['work', 'out'].includes(d) ? own : ''))]));
+  const exe = path.join(dirs.bin, `tectonic${EXE}`);
+  const fonts = path.join(dirs.bin, 'fonts.conf');
+  const running = new Map();
+  let ready;
+  let biberReady = Promise.resolve();
+
+  function engineEnv() {
+    const env = {
+      // A document can read its own environment, so settings such as an API key stay out of it.
+      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^LATEXIC_/i.test(k))), TECTONIC_CACHE_DIR: dirs.cache, TEMP: dirs.tmp, TMP: dirs.tmp, TMPDIR: dirs.tmp,
+      PATH: `${dirs.bin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`,
+    };
+    if (WIN) { env.FONTCONFIG_FILE = fonts; delete env.Path; }
+    return env;
+  }
+
+  async function prepare() {
+    const source = path.join(vendorDir, 'tectonic', `tectonic${EXE}`);
+    if (!(await exists(source))) throw new Error('The LaTeX engine is not installed yet. Run "latexic setup" first.');
+    await Promise.all([dirs.work, dirs.out].map((d) => rm(d, { recursive: true, force: true })));
+    if (shared) {
+      // Folders of processes that ended without cleaning up.
+      for (const name of await readdir(path.join(dataDir, 'engine')).catch(() => [])) {
+        const pid = Number(/^(?:work|out)-(\d+)(?:-\d+)?$/.exec(name)?.[1]);
+        if (pid && !alive(pid)) await rm(path.join(dataDir, 'engine', name), { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    for (const d of Object.values(dirs)) await mkdir(d, { recursive: true });
+    // Label the folders before filling them, so everything created inside inherits the label.
+    for (const d of ['cache', 'tmp', 'out']) await allowEngineWrites(dirs[d]);
+    await copyIfChanged(source, exe);
+    await allowEngineWrites(exe, false);
+    const biber = path.join(vendorDir, 'biber', `biber${EXE}`);
+    if (await exists(biber)) {
+      const target = path.join(dirs.bin, `biber${EXE}`);
+      await copyIfChanged(biber, target);
+      await allowEngineWrites(target, false);
+      // Biber unpacks thousands of files on its first run, which takes about a minute. Do it ahead of time,
+      // and only once at a time, because two copies unpacking together break each other.
+      biberReady = run(target, ['--version'], { env: engineEnv(), windowsHide: true, timeout: TIMEOUT }).catch((e) => console.error('Biber setup failed:', e.message));
+    }
+    const seed = path.join(vendorDir, 'engine-cache');
+    const seeded = path.join(dirs.bin, 'cache-seeded');
+    if ((await exists(seed)) && !(await exists(seeded))) {
+      await cp(seed, dirs.cache, { recursive: true, force: false });
+      await writeFile(seeded, '');
+    }
+    if (WIN) {
+      const esc = (s) => s.replace(/\\/g, '/').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const userFonts = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'Windows', 'Fonts');
+      await writeFile(fonts, `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n<dir>${esc(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'Fonts'))}</dir>\n<dir>${esc(userFonts)}</dir>\n<cachedir>${esc(path.join(dirs.tmp, 'fontconfig'))}</cachedir>\n</fontconfig>\n`);
+    }
+  }
+
+  function kill(child) {
+    if (WIN && child.pid) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+    else child.kill('SIGKILL');
+  }
+
+  // Each project keeps its source folder and the reference data (.aux, .bbl and so on) of its last clean
+  // compile. With those in place one TeX pass is usually enough, instead of three from scratch.
+  const sessions = new Map();
+  const MAX_SESSIONS = 6;
+
+  async function openSession(id) {
+    let s = sessions.get(id);
+    sessions.delete(id);
+    if (!s) {
+      s = { dir: await mkdtemp(path.join(dirs.work, 'job-')), written: new Map(), refs: new Map(), preamble: '', queue: Promise.resolve() };
+    }
+    sessions.set(id, s);
+    for (const [key, old] of sessions) {
+      if (sessions.size <= MAX_SESSIONS) break;
+      if (running.has(key)) continue;
+      sessions.delete(key);
+      rm(old.dir, { recursive: true, force: true }).catch(() => {});
+    }
+    return s;
+  }
+
+  /** Makes the source folder match `files`, writing only what changed since last time. */
+  async function syncFiles(s, wanted) {
+    const gone = [...s.written.keys()].filter((n) => !wanted.has(n));
+    await Promise.all(gone.map((n) => rm(path.join(s.dir, n), { force: true })));
+    gone.forEach((n) => s.written.delete(n));
+    const changed = [...wanted].filter(([n, data]) => s.written.get(n) !== digest(data));
+    for (const folder of new Set(changed.map(([n]) => path.dirname(path.join(s.dir, n))))) await mkdir(folder, { recursive: true });
+    await Promise.all(changed.map(async ([n, data]) => {
+      s.written.delete(n);
+      await writeFile(path.join(s.dir, n), data);
+      s.written.set(n, digest(data));
+    }));
+  }
+
+  async function runEngine(job, s, main, onProgress) {
+    // Everything under "out" inherits the label that lets the engine write there.
+    const out = await mkdtemp(path.join(dirs.out, 'run-'));
+    try {
+      const source = path.join(s.dir, main);
+      const child = spawn(exe, ['-X', 'compile', source, '--outdir', out, '--untrusted', '--synctex', '--keep-logs', '--keep-intermediates', '--reruns', '0', '-Z', 'continue-on-errors'],
+        { cwd: path.dirname(source), env: engineEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      job.child = child;
+      if (job.cancelled) kill(child);
+      let stderr = '';
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; kill(child); }, job.limit);
+      child.stderr.setEncoding('utf8').on('data', (d) => {
+        if (stderr.length < 5e6) stderr += d;
+        const last = d.trim().split(/\r?\n/).pop();
+        const step = /^note: (downloading .*|Running .*|Rerunning .*|generating format.*)$/.exec(last);
+        if (step) onProgress(step[1]);
+      });
+      const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve); })
+        .finally(() => { clearTimeout(timer); job.child = null; });
+
+      const base = path.basename(main).replace(/\.[^.]+$/, '');
+      const read = (ext) => readFile(path.join(out, `${base}.${ext}`)).catch(() => null);
+      const [pdf, log, blg, sync] = await Promise.all([read('pdf'), read('log'), read('blg'), read('synctex.gz')]);
+      const refs = new Map();
+      const folder = path.posix.dirname(main) === '.' ? '' : `${path.posix.dirname(main)}/`;
+      for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile() || !REFERENCE_FILE.test(entry.name)) continue;
+        const full = path.join(entry.parentPath, entry.name);
+        const name = safePath(folder + path.relative(out, full));
+        if (name) refs.set(name, await readFile(full));
+      }
+      return { code, stderr, timedOut, pdf, sync, refs, log: log?.toString('utf8') ?? '', blg: blg?.toString('utf8') ?? '' };
+    } finally {
+      rm(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+    }
+  }
+
+  const sameRefs = (a, b) => a.size === b.size && [...a].every(([n, data]) => b.get(n)?.equals(data));
+
+  /**
+   * Compiles `main` and resolves to { ok, pdf, sync (gzipped SyncTeX data), log, problems, seconds, passes, cancelled }.
+   * `onPreview(pdf)` is called with an early PDF when references still need another pass.
+   */
+  async function compile({ id, files, main, onProgress = () => {}, onPreview = () => {}, timeLimit: shorter }) {
+    const names = Object.keys(files);
+    if (names.some((n) => safePath(n) !== n)) throw new Error('The project contains an unsafe file name.');
+    if (!names.includes(main)) throw new Error(`The main file "${main}" is not in the project.`);
+    // A newer compile of the same project replaces the one in progress.
+    running.get(id)?.cancel();
+    const limit = Math.min(timeLimit, shorter > 0 ? shorter : Infinity);
+    const job = { limit, cancelled: false, child: null, cancel() { this.cancelled = true; if (this.child) kill(this.child); } };
+    running.set(id, job);
+
+    const started = Date.now();
+    let release;
+    try {
+      ready ??= prepare();
+      try { await ready; } catch (e) { ready = null; throw e; }
+      const s = await openSession(id);
+      // The cancelled compile must let go of the folder before this one uses it.
+      const before = s.queue;
+      s.queue = new Promise((resolve) => { release = resolve; });
+      await before;
+      if (job.cancelled) return { ok: false, cancelled: true };
+
+      const sources = names.filter((n) => /\.(tex|ltx|sty|cls)$/i.test(n));
+      if (sources.some((n) => Buffer.from(files[n]).includes('biblatex'))) {
+        onProgress('Preparing Biber (the first time takes about a minute)');
+        await biberReady;
+        if (job.cancelled) return { ok: false, cancelled: true };
+      }
+
+      // Reference data written by one set of packages can be nonsense to another.
+      const preamble = digest(Buffer.concat([Buffer.from(main), Buffer.from(Buffer.from(files[main]).toString('latin1').split('\\begin{document}')[0]),
+        ...sources.filter((n) => /\.(sty|cls)$/i.test(n)).map((n) => Buffer.from(files[n]))]));
+      if (preamble !== s.preamble) s.refs = new Map();
+      s.preamble = preamble;
+
+      let refs = s.refs;
+      let result;
+      let problems;
+      let passes = 0;
+      for (;;) {
+        const wanted = new Map(names.map((n) => [n, files[n]]));
+        for (const [n, data] of refs) wanted.set(n, data);
+        await syncFiles(s, wanted);
+        if (job.cancelled) return { ok: false, cancelled: true };
+        result = await runEngine(job, s, main, onProgress);
+        passes++;
+        if (job.cancelled) return { ok: false, cancelled: true };
+        problems = parseProblems(result.stderr, result.log, names, main, result.blg);
+        const errors = problems.filter((p) => p.severity === 'error');
+        if (result.timedOut) break;
+        if (errors.length && refs === s.refs && refs.size) {
+          // The page numbers can wait until the mistake is fixed, but old reference data must not be its cause.
+          if (errors.every((p) => p.file)) break;
+          s.refs = refs = new Map();
+          continue;
+        }
+        if (sameRefs(result.refs, refs) || passes >= MAX_PASSES || !result.pdf) { if (!errors.length) s.refs = result.refs; break; }
+        refs = result.refs;
+        onPreview(result.pdf);
+      }
+
+      const { code, stderr, timedOut, pdf, log } = result;
+      if (timedOut) problems.unshift({ severity: 'error', file: null, line: null, message: `Compiling took longer than ${minutes(limit)} and was stopped.` });
+      if (!pdf && !problems.some((p) => p.severity === 'error')) problems.unshift({ severity: 'error', file: null, line: null, message: /did not produce ".*\.xdv"/.test(stderr) ? 'The document is empty. Add some text to make a PDF.' : 'No PDF was produced. See the log for details.' });
+      const clean = stderr.split(/\r?\n/).filter((l) => !/^note: downloading|accessing absolute path/.test(l)).join('\n');
+      return {
+        ok: code === 0 && !!pdf && !problems.some((p) => p.severity === 'error'),
+        pdf, sync: result.sync, problems, passes, log: `${clean}\n${log}`, seconds: (Date.now() - started) / 1000,
+      };
+    } finally {
+      release?.();
+      if (running.get(id) === job) running.delete(id);
+    }
+  }
+
+  /** Sets the engine up ahead of the first compile. */
+  const warmUp = () => { ready ??= prepare(); return ready.catch((e) => { ready = null; console.error(e.message); }); };
+
+  /** Drops what is kept of a project between compiles. */
+  async function forget(id) {
+    const s = sessions.get(id);
+    if (!s || running.has(id)) return;
+    sessions.delete(id);
+    await rm(s.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+  }
+  const cancel = (id) => running.get(id)?.cancel();
+
+  const dispose = () => Promise.all([dirs.work, dirs.out].map((d) => rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})));
+
+  return { compile, cancel, forget, warmUp, dispose, cancelAll: () => { for (const job of running.values()) job.cancel(); } };
+}
