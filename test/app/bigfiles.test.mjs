@@ -80,7 +80,7 @@ test('messages of Typst in the browser become problems', () => {
   assert.deepEqual(problemsOf(['main.typ:2:1: error: unknown variable: foo', 'warning: unknown font', '/main.typ:1:10: hint: import']), [
     { severity: 'error', file: 'main.typ', line: 2, message: 'unknown variable: foo' }, { severity: 'warning', file: null, line: null, message: 'unknown font' }]);
 });
-const fonts = new URL('../../public/typst-fonts', import.meta.url);
+const fonts = new URL('../../public/typst-fonts/', import.meta.url);
 const names = (await readdir(fonts).catch(() => [])).filter((f) => /\.[ot]tf$/.test(f));
 test('Typst for the browser compiles the template and names the line of a mistake', { skip: names.length ? false : 'needs "npm run setup"' }, async (t) => {
   const module = await import('@myriaddreamin/typst-ts-web-compiler');

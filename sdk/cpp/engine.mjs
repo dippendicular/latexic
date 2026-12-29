@@ -1,4 +1,4 @@
-// The engine of LaTeXic 0.4.0, made from engine/ by scripts/sdk-engine.mjs. Changes made here are lost.
+// The engine of LaTeXic 0.4.0, made from engine/ by scripts/sdk/sdk-engine.mjs. Changes made here are lost.
 // Copyright (C) 2026 LaTeXic contributors. AGPL-3.0-only, see LICENSE. Source: https://github.com/dippendicular/latexic
 /* It contains fflate, under this licence:
 MIT License
@@ -1070,7 +1070,7 @@ function stripWrapper(files) {
 function writeZip(files, level = 6) {
 	return zipSync(files, { level });
 }
-// engine/bib.js
+// engine/references/bib.js
 const CITE = /\\([a-z]*cite[a-z]*)\*?/gi;
 const NOT_CITES = /^(?:(?:set)?cite(?:style|text|reset|setup)|bibcite|(?:new|renew|provide|declare)\w*cite\w*|defcitealias|citetrackerfalse|citetrackertrue)$/i;
 const SPACE = "[ \\t]*(?:\\n[ \\t]*)?";
@@ -1628,7 +1628,7 @@ async function checkOnline(entry, get = fetch) {
 		text: `No match was found in ${failed ? "the index that answered" : "Crossref or OpenAlex"}. That is common for books, theses and websites, so check this one yourself.`
 	}] };
 }
-// engine/project.js
+// engine/project/project.js
 const encode = (s) => new TextEncoder().encode(s);
 function decode(bytes) {
 	try {
@@ -1651,7 +1651,7 @@ function detectMain(files) {
 	if (ranked.length) return ranked[0][1];
 	return Object.keys(files).filter(isTypst).sort((a, b) => a.split("/").length - b.split("/").length || Number(/(^|\/)main\.typ$/i.test(b)) - Number(/(^|\/)main\.typ$/i.test(a)) || a.localeCompare(b))[0] ?? null;
 }
-// engine/citations.js
+// engine/references/citations.js
 /** Everything that is wrong with a key, without going online. */
 function localIssues(key, library) {
 	const found = library.entries.filter((e) => e.key === key);
@@ -1745,7 +1745,7 @@ async function checkCitations(files, { online = false, fetch = globalThis.fetch 
 		unused: library.entries.map((e) => e.key).filter((k) => !places.has(k))
 	};
 }
-// engine/environment.mjs
+// engine/compilation/environment.mjs
 const WIN$3 = process.platform === "win32";
 /** A document can read the environment of its engine, so keys and passwords stay out of it. */
 const cleanEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^LATEXIC_|KEY$|TOKEN|SECRET|PASSW/i.test(k)));
@@ -1773,7 +1773,7 @@ const FONTS = WIN$3 ? [path.join(process.env.SystemRoot ?? "C:\\Windows", "Fonts
 ];
 /** Changes when a font is installed or removed. */
 const fontsStamp = async () => (await Promise.all(FONTS.map(stampOf))).join("|");
-// engine/images.mjs
+// engine/media/images.mjs
 const MARK = "LatexicPicture";
 const WORTH = 25e4;
 const sha$1 = (b) => createHash("sha1").update(b).digest();
@@ -2126,7 +2126,7 @@ function createImages(folder) {
 		restore
 	};
 }
-// engine/fetch.mjs
+// engine/setup/fetch.mjs
 const VERSION$1 = "0.17.0";
 const TYPST_VERSION = "0.15.1";
 const TYPSTS = {
@@ -2229,7 +2229,7 @@ async function fetchTypst({ dir, target = `${process.platform}-${process.arch}`,
 		});
 	}
 }
-// engine/problems.mjs
+// engine/compilation/problems.mjs
 const stripComment = (s) => s.replace(/\s+$/, "");
 /** Finds the offending source text for each "! message" in a TeX log. */
 function logErrors(log) {
@@ -2332,7 +2332,7 @@ function parseProblems(stderr, log, files, main, blg = "") {
 	}
 	return out.sort((a, b) => (a.severity === "error" ? 0 : 1) - (b.severity === "error" ? 0 : 1));
 }
-// engine/progress.mjs
+// engine/compilation/progress.mjs
 const INPUT = /(?:^|[^\\])%.*$|\\(?:input|include|subfile)\s*\{?\s*([^\s{}\\]+)\s*\}?/gm;
 const PIECE = /(?:^|[^\\])%.*$|\\(part|chapter|section|subsection)\*?\s*(?:\[[^\]]*\])?\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}|\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}|\\begin\s*\{(tikzpicture|tabular[x*]?|longtable)\}/gm;
 const utf8 = (s) => Buffer.from(s, "latin1").toString("utf8");
@@ -2570,7 +2570,7 @@ function createMeter({ files, main, pages = 0, settled = false, report, step = (
 		}
 	};
 }
-// engine/results.mjs
+// engine/compilation/results.mjs
 const LIMIT = 4e8;
 const VARIANTS = 8;
 const ASSET = /\.(png|jpe?g|gif|svg|webp|bmp|tiff?|pdf|eps|ps|zip|gz|tar|7z|mp[34]|mov|avi|wav|docx?|xlsx?|pptx?|npy|npz|pkl|pt|h5|parquet)$/i;
@@ -2680,7 +2680,7 @@ function createResults(folder, version) {
 		settled: () => writing
 	};
 }
-// engine/compiler.mjs
+// engine/compilation/compiler.mjs
 const run$1 = promisify(execFile);
 const WIN$2 = process.platform === "win32";
 const EXE$1 = WIN$2 ? ".exe" : "";
@@ -3218,7 +3218,7 @@ function createCompiler({ vendorDir, dataDir, shared = false, timeLimit = TIMEOU
 		}
 	};
 }
-// engine/enginenames.js
+// engine/compilation/enginenames.js
 const DEFAULT_ENGINE = "tectonic";
 /** `runsCode`: documents for it can hold a program that the engine runs, so it is only for documents that are trusted. */
 const ENGINES = {
@@ -3253,7 +3253,7 @@ const ENGINES = {
 const usualEngine = (main) => /\.typ$/i.test(main ?? "") ? "typst" : DEFAULT_ENGINE;
 const languageOf = (main) => /\.typ$/i.test(main ?? "") ? "typst" : "latex";
 const isEngine = (id) => typeof id === "string" && Object.hasOwn(ENGINES, id);
-// engine/engines.mjs
+// engine/compilation/engines.mjs
 const WIN$1 = process.platform === "win32";
 const EXE = WIN$1 ? ".exe" : "";
 const names = (dir) => readdir(dir).catch(() => []);
@@ -3341,7 +3341,7 @@ function createDiscovery({ folders = programFolders, ask = say } = {}) {
 		}
 	};
 }
-// engine/compilers.mjs
+// engine/compilation/compilers.mjs
 /** What was asked for cannot be used here. Nothing else is used instead, because another engine can give another document. */
 var EngineError = class extends Error {
 	constructor(message, code) {
@@ -3416,7 +3416,7 @@ function createCompilers({ providers, engines = null }) {
 		dispose: () => Promise.all(providers.map((p) => p.dispose()))
 	};
 }
-// engine/outline.js
+// engine/project/outline.js
 const LEVELS = [
 	"part",
 	"chapter",
@@ -3445,7 +3445,7 @@ function outline(source) {
 		kind: LEVELS[o.level]
 	}));
 }
-// engine/kernel.mjs
+// engine/programs/kernel.mjs
 function createKernels({ dataDir }) {
 	const open = /* @__PURE__ */ new Map();
 	const script = path.join(dataDir, "code", "latexic_kernel.py");
@@ -3453,7 +3453,7 @@ function createKernels({ dataDir }) {
 	async function start({ id, python, cwd, env = process.env }, onMessage) {
 		stop(id);
 		await mkdir(path.dirname(script), { recursive: true });
-		await writeFile(script, await readFile(new URL("./helpers/latexic_kernel.py", import.meta.url)));
+		await writeFile(script, await readFile(new URL("../helpers/latexic_kernel.py", import.meta.url)));
 		const child = spawn(python, ["-u", script], {
 			cwd,
 			env: {
@@ -3512,7 +3512,7 @@ function createKernels({ dataDir }) {
 		}
 	};
 }
-// engine/runner.mjs
+// engine/programs/runner.mjs
 const exec = promisify(execFile);
 const WIN = process.platform === "win32";
 const exists = (p) => access(p).then(() => true, () => false);
@@ -3923,7 +3923,7 @@ function createRunner({ dataDir }) {
 			let result;
 			if (tool === "python") {
 				await mkdir(path.join(dir, "helpers"));
-				await writeFile(path.join(dir, "helpers", "latexic_backend.py"), await readFile(new URL("./helpers/latexic_backend.py", import.meta.url)));
+				await writeFile(path.join(dir, "helpers", "latexic_backend.py"), await readFile(new URL("../helpers/latexic_backend.py", import.meta.url)));
 				result = await launch(job, await exists(venvPython) ? venvPython : found.path, [script], options, onOutput);
 			} else if (tool === "gcc") {
 				const compiler = !/\.c$/i.test(main) ? path.join(path.dirname(found.path), `g++${WIN ? ".exe" : ""}`) : found.path;
@@ -3989,7 +3989,7 @@ function createRunner({ dataDir }) {
 		zip: (f) => Buffer.from(writeZip(f, 0))
 	};
 }
-// engine/texlive.mjs
+// engine/compilation/texlive.mjs
 const MAX_PASSES = 6;
 const MAX_SESSIONS$1 = 6;
 const TIMEOUT$1 = 9e5;
@@ -4463,7 +4463,7 @@ function createTexCompiler({ id, discovery, dataDir, shared = false, timeLimit =
 		}).catch(() => {})])
 	};
 }
-// engine/typst.mjs
+// engine/compilation/typst.mjs
 const TIMEOUT = 3e5;
 const MAX_SESSIONS = 6;
 const digest = (data) => createHash("sha1").update(data).digest("hex");
@@ -4735,7 +4735,7 @@ function createTypstCompiler({ discovery, vendorDir, dataDir, timeLimit = TIMEOU
 		}).catch(() => {})])
 	};
 }
-// engine/synctex.js
+// engine/compilation/synctex.js
 const SP_PER_POINT = 65781.76;
 /** Returns { find(page, x, y) } with positions in PDF points from the top left; `find` gives { file, line } or null. */
 function readSync(gz, files) {
@@ -4788,7 +4788,7 @@ function readSync(gz, files) {
 		return best;
 	} };
 }
-// engine/templates.js
+// templates/shared.js
 const COMMON = String.raw`\usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{graphicx}
@@ -4861,20 +4861,13 @@ const paper = (source) => ({
 	"references.bib": BIB
 });
 const only = (source) => ({ "main.tex": source });
-const CATEGORIES = [
-	"Papers",
-	"Resume and letters",
-	"Study and reports",
-	"Slides and more",
-	"Code"
-];
-const TEMPLATES = [
-	{
-		id: "article",
-		category: "Papers",
-		name: "Article",
-		about: "General paper or essay",
-		files: paper(String.raw`\documentclass[11pt]{article}
+// templates/latex/papers/articles/article.js
+var article_default = {
+	id: "article",
+	category: "Papers",
+	name: "Article",
+	about: "General paper or essay",
+	files: paper(String.raw`\documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 ${COMMON}\usepackage{hyperref}
 
@@ -4895,13 +4888,14 @@ ${PAPER_BODY}
 
 \end{document}
 `)
-	},
-	{
-		id: "ieee",
-		category: "Papers",
-		name: "IEEE conference",
-		about: "Two columns, IEEEtran",
-		files: paper(String.raw`\documentclass[conference]{IEEEtran}
+};
+// templates/latex/papers/conferences/ieee/ieee.js
+var ieee_default = {
+	id: "ieee",
+	category: "Papers",
+	name: "IEEE conference",
+	about: "Two columns, IEEEtran",
+	files: paper(String.raw`\documentclass[conference]{IEEEtran}
 ${COMMON}\usepackage{cite}
 \usepackage{hyperref}
 
@@ -4935,13 +4929,14 @@ ${PAPER_BODY}
 
 \end{document}
 `)
-	},
-	{
-		id: "acm",
-		category: "Papers",
-		name: "ACM conference",
-		about: "Two columns, acmart",
-		files: paper(String.raw`\documentclass[sigconf,nonacm]{acmart}
+};
+// templates/latex/papers/conferences/acm/acm.js
+var acm_default = {
+	id: "acm",
+	category: "Papers",
+	name: "ACM conference",
+	about: "Two columns, acmart",
+	files: paper(String.raw`\documentclass[sigconf,nonacm]{acmart}
 
 \begin{document}
 
@@ -4967,13 +4962,14 @@ ${PAPER_BODY}
 
 \end{document}
 `)
-	},
-	{
-		id: "elsevier",
-		category: "Papers",
-		name: "Elsevier journal",
-		about: "Manuscript, elsarticle",
-		files: paper(String.raw`\documentclass[preprint,12pt]{elsarticle}
+};
+// templates/latex/papers/journals/elsevier/elsevier.js
+var elsevier_default = {
+	id: "elsevier",
+	category: "Papers",
+	name: "Elsevier journal",
+	about: "Manuscript, elsarticle",
+	files: paper(String.raw`\documentclass[preprint,12pt]{elsarticle}
 ${COMMON}\usepackage{hyperref}
 
 \journal{Journal Name}
@@ -5003,13 +4999,14 @@ ${PAPER_BODY}
 
 \end{document}
 `)
-	},
-	{
-		id: "springer",
-		category: "Papers",
-		name: "Springer LNCS",
-		about: "Lecture Notes, llncs",
-		files: paper(String.raw`\documentclass[runningheads]{llncs}
+};
+// templates/latex/papers/conferences/springer-lncs/springer.js
+var springer_default = {
+	id: "springer",
+	category: "Papers",
+	name: "Springer LNCS",
+	about: "Lecture Notes, llncs",
+	files: paper(String.raw`\documentclass[runningheads]{llncs}
 ${COMMON}\usepackage{hyperref}
 
 \begin{document}
@@ -5033,13 +5030,65 @@ ${PAPER_BODY}
 
 \end{document}
 `)
-	},
-	{
-		id: "resume",
-		category: "Resume and letters",
-		name: "Resume",
-		about: "One page, plain and easy to scan",
-		files: only(String.raw`\documentclass[10pt,a4paper]{extarticle}
+};
+// templates/latex/papers/conferences/general/conference.js
+var conference_default = {
+	id: "conference",
+	category: "Papers",
+	name: "Conference paper",
+	about: "A general two-column paper",
+	code: "Conference paper\n\nAbstract\n\n1 Introduction\n\n2 Method",
+	files: paper(String.raw`\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+${COMMON}\usepackage{hyperref}
+\title{Conference paper title}
+\author{Your name \\ Your institution}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Summarise the question, method and main result.
+\end{abstract}
+${PAPER_BODY}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+`)
+};
+// templates/latex/papers/journals/general/journal.js
+var journal_default = {
+	id: "journal",
+	category: "Papers",
+	name: "Journal manuscript",
+	about: "A general single-column manuscript",
+	code: "Journal manuscript\n\nAbstract\n\n1 Introduction\n\n2 Method",
+	files: paper(String.raw`\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+${COMMON}\usepackage{hyperref}
+\doublespacing
+\title{Manuscript title}
+\author{Your name \\ Your institution}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Summarise the question, method and main result.
+\end{abstract}
+\noindent\textbf{Keywords:} first keyword, second keyword
+${PAPER_BODY}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+`)
+};
+// templates/latex/resumes/resume.js
+var resume_default = {
+	id: "resume",
+	category: "Resume and letters",
+	name: "Resume",
+	about: "One page, plain and easy to scan",
+	files: only(String.raw`\documentclass[10pt,a4paper]{extarticle}
 \usepackage[margin=0.75in]{geometry}
 \usepackage{enumitem}
 \usepackage{titlesec}
@@ -5095,13 +5144,14 @@ Two sentences on what you do, what you are good at, and the kind of work you wan
 
 \end{document}
 `)
-	},
-	{
-		id: "cv",
-		category: "Resume and letters",
-		name: "Academic CV",
-		about: "With publications and teaching, moderncv",
-		files: only(String.raw`\documentclass[11pt,a4paper,sans]{moderncv}
+};
+// templates/latex/academic-cvs/cv.js
+var cv_default = {
+	id: "cv",
+	category: "Resume and letters",
+	name: "Academic CV",
+	about: "With publications and teaching, moderncv",
+	files: only(String.raw`\documentclass[11pt,a4paper,sans]{moderncv}
 \moderncvstyle{classic}
 \moderncvcolor{blue}
 \usepackage[scale=0.8]{geometry}
@@ -5137,13 +5187,14 @@ Two sentences on what you do, what you are good at, and the kind of work you wan
 
 \end{document}
 `)
-	},
-	{
-		id: "cover",
-		category: "Resume and letters",
-		name: "Cover letter",
-		about: "To go with a job application",
-		files: only(String.raw`\documentclass[11pt,a4paper]{article}
+};
+// templates/latex/cover-letters/cover.js
+var cover_default = {
+	id: "cover",
+	category: "Resume and letters",
+	name: "Cover letter",
+	about: "To go with a job application",
+	files: only(String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{parskip}
 \usepackage[hidelinks]{hyperref}
@@ -5182,13 +5233,14 @@ Your Name
 
 \end{document}
 `)
-	},
-	{
-		id: "letter",
-		category: "Resume and letters",
-		name: "Formal letter",
-		about: "With addresses and signature",
-		files: only(String.raw`\documentclass[11pt]{letter}
+};
+// templates/latex/formal-letters/letter.js
+var letter_default = {
+	id: "letter",
+	category: "Resume and letters",
+	name: "Formal letter",
+	about: "With addresses and signature",
+	files: only(String.raw`\documentclass[11pt]{letter}
 \usepackage[margin=1in]{geometry}
 
 \signature{Your name}
@@ -5206,14 +5258,15 @@ Write your letter here.
 \end{letter}
 \end{document}
 `)
-	},
-	{
-		id: "thesis",
-		category: "Study and reports",
-		name: "Thesis",
-		about: "Title page, chapters in their own files",
-		files: {
-			"main.tex": String.raw`\documentclass[12pt,a4paper,oneside]{report}
+};
+// templates/latex/theses/thesis.js
+var thesis_default = {
+	id: "thesis",
+	category: "Study and reports",
+	name: "Thesis",
+	about: "Title page, chapters in their own files",
+	files: {
+		"main.tex": String.raw`\documentclass[12pt,a4paper,oneside]{report}
 \usepackage[a4paper,left=1.5in,right=1in,top=1in,bottom=1in]{geometry}
 \usepackage{setspace}
 ${COMMON}\usepackage{hyperref}
@@ -5265,19 +5318,20 @@ Thank the people who helped you.
 
 \end{document}
 `,
-			"chapters/introduction.tex": "\\chapter{Introduction}\n\\label{ch:introduction}\n\nSay what the thesis is about and why it matters. Cite earlier work~\\cite{knuth1984,lamport1994}.\n\n\\section{Research questions}\n\n\\begin{enumerate}\n  \\item The first question.\n  \\item The second question.\n\\end{enumerate}\n",
-			"chapters/method.tex": "\\chapter{Method}\n\\label{ch:method}\n\nDescribe how you answered the questions from Chapter~\\ref{ch:introduction}.\n",
-			"chapters/results.tex": `\\chapter{Results}\n\\label{ch:results}\n\nReport what you found.\n\n${RESULTS}`,
-			"chapters/conclusion.tex": "\\chapter{Conclusion}\n\\label{ch:conclusion}\n\nAnswer the research questions and say what is left to do.\n",
-			"references.bib": BIB
-		}
-	},
-	{
-		id: "report",
-		category: "Study and reports",
-		name: "Report",
-		about: "Contents, numbered sections, header",
-		files: only(String.raw`\documentclass[11pt,a4paper]{article}
+		"chapters/introduction.tex": "\\chapter{Introduction}\n\\label{ch:introduction}\n\nSay what the thesis is about and why it matters. Cite earlier work~\\cite{knuth1984,lamport1994}.\n\n\\section{Research questions}\n\n\\begin{enumerate}\n  \\item The first question.\n  \\item The second question.\n\\end{enumerate}\n",
+		"chapters/method.tex": "\\chapter{Method}\n\\label{ch:method}\n\nDescribe how you answered the questions from Chapter~\\ref{ch:introduction}.\n",
+		"chapters/results.tex": `\\chapter{Results}\n\\label{ch:results}\n\nReport what you found.\n\n${RESULTS}`,
+		"chapters/conclusion.tex": "\\chapter{Conclusion}\n\\label{ch:conclusion}\n\nAnswer the research questions and say what is left to do.\n",
+		"references.bib": BIB
+	}
+};
+// templates/latex/reports/report.js
+var report_default = {
+	id: "report",
+	category: "Study and reports",
+	name: "Report",
+	about: "Contents, numbered sections, header",
+	files: only(String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{fancyhdr}
 ${COMMON}\usepackage{hyperref}
@@ -5316,13 +5370,14 @@ ${RESULTS}
 
 \end{document}
 `)
-	},
-	{
-		id: "homework",
-		category: "Study and reports",
-		name: "Assignment",
-		about: "Numbered problems and solutions",
-		files: only(String.raw`\documentclass[11pt]{article}
+};
+// templates/latex/assignments/homework.js
+var homework_default = {
+	id: "homework",
+	category: "Study and reports",
+	name: "Assignment",
+	about: "Numbered problems and solutions",
+	files: only(String.raw`\documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsthm}
 \usepackage{enumitem}
@@ -5363,13 +5418,14 @@ Write your answer here.
 
 \end{document}
 `)
-	},
-	{
-		id: "lab",
-		category: "Study and reports",
-		name: "Lab report",
-		about: "Aim, method, data, discussion",
-		files: only(String.raw`\documentclass[11pt,a4paper]{article}
+};
+// templates/latex/lab-reports/lab.js
+var lab_default = {
+	id: "lab",
+	category: "Study and reports",
+	name: "Lab report",
+	about: "Aim, method, data, discussion",
+	files: only(String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{siunitx}
 ${COMMON}\usepackage{hyperref}
@@ -5421,13 +5477,14 @@ Say whether the aim was met.
 
 \end{document}
 `)
-	},
-	{
-		id: "book",
-		category: "Study and reports",
-		name: "Book",
-		about: "Front matter, chapters, two-sided",
-		files: only(String.raw`\documentclass[11pt]{book}
+};
+// templates/latex/books/book.js
+var book_default = {
+	id: "book",
+	category: "Study and reports",
+	name: "Book",
+	about: "Front matter, chapters, two-sided",
+	files: only(String.raw`\documentclass[11pt]{book}
 \usepackage[paperwidth=6in,paperheight=9in,inner=0.85in,outer=0.65in,top=0.8in,bottom=0.8in]{geometry}
 \usepackage{graphicx}
 \usepackage{hyperref}
@@ -5462,13 +5519,14 @@ Close the book.
 
 \end{document}
 `)
-	},
-	{
-		id: "slides",
-		category: "Slides and more",
-		name: "Slides",
-		about: "Presentation with Beamer",
-		files: only(String.raw`\documentclass[aspectratio=169]{beamer}
+};
+// templates/latex/presentations/slides.js
+var slides_default = {
+	id: "slides",
+	category: "Slides and more",
+	name: "Slides",
+	about: "Presentation with Beamer",
+	files: only(String.raw`\documentclass[aspectratio=169]{beamer}
 \usetheme{Madrid}
 \usepackage{booktabs}
 
@@ -5517,13 +5575,14 @@ Close the book.
 
 \end{document}
 `)
-	},
-	{
-		id: "minutes",
-		category: "Slides and more",
-		name: "Meeting notes",
-		about: "Agenda, decisions, actions",
-		files: only(String.raw`\documentclass[11pt,a4paper]{article}
+};
+// templates/latex/meeting-notes/minutes.js
+var minutes_default = {
+	id: "minutes",
+	category: "Slides and more",
+	name: "Meeting notes",
+	about: "Agenda, decisions, actions",
+	files: only(String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
 \usepackage{parskip}
@@ -5560,13 +5619,14 @@ Close the book.
 
 \end{document}
 `)
-	},
-	{
-		id: "invoice",
-		category: "Slides and more",
-		name: "Invoice",
-		about: "Items and total to fill in",
-		files: only(String.raw`\documentclass[11pt,a4paper]{article}
+};
+// templates/latex/invoices/invoice.js
+var invoice_default = {
+	id: "invoice",
+	category: "Slides and more",
+	name: "Invoice",
+	about: "Items and total to fill in",
+	files: only(String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -5613,27 +5673,29 @@ Bank, account name and account number
 
 \end{document}
 `)
-	},
-	{
-		id: "blank",
-		category: "Slides and more",
-		name: "Blank",
-		about: "Only the essentials",
-		files: only(String.raw`\documentclass{article}
+};
+// templates/latex/blank-documents/blank.js
+var blank_default = {
+	id: "blank",
+	category: "Slides and more",
+	name: "Blank",
+	about: "Only the essentials",
+	files: only(String.raw`\documentclass{article}
 
 \begin{document}
 
 \end{document}
 `)
-	},
-	{
-		id: "typst",
-		category: "Papers",
-		name: "Typst article",
-		about: "The same kind of paper, written in Typst",
-		code: "= Introduction\nWrite here. A formula:\n\n$ e^(i pi) + 1 = 0 $\n\n#figure(\n  table(columns: 2,\n    [A], [B]),\n  caption: [Results],\n)",
-		files: {
-			"main.typ": `#set document(title: "Title of the paper", author: "Your name")
+};
+// templates/latex/papers/articles/typst.js
+var typst_default = {
+	id: "typst",
+	category: "Papers",
+	name: "Typst article",
+	about: "The same kind of paper, written in Typst",
+	code: "= Introduction\nWrite here. A formula:\n\n$ e^(i pi) + 1 = 0 $\n\n#figure(\n  table(columns: 2,\n    [A], [B]),\n  caption: [Results],\n)",
+	files: {
+		"main.typ": `#set document(title: "Title of the paper", author: "Your name")
 #set page(paper: "a4", margin: 2.5cm, numbering: "1")
 #set text(size: 11pt, lang: "en")
 #set par(justify: true)
@@ -5676,66 +5738,68 @@ Say what follows from @results and @solution.
 
 #bibliography("references.bib")
 `,
-			"references.bib": `@article{example,
+		"references.bib": `@article{example,
   author  = {Author, Anna and Writer, Ben},
   title   = {An example entry to replace},
   journal = {Name of the journal},
   year    = {2024},
 }
 `
-		}
-	},
-	{
-		id: "notebook",
-		category: "Code",
-		name: "Jupyter notebook",
-		about: "Python cells, text and plots",
-		code: "In [1]:\nimport numpy as np\nimport matplotlib\n  .pyplot as plt\n\nx = np.linspace(0, 6)\nplt.plot(x, np.sin(x))",
-		files: {
-			"notebook.ipynb": `${JSON.stringify({
-				cells: [{
-					cell_type: "markdown",
-					id: "intro",
-					metadata: {},
-					source: [
-						"# My notebook\n",
-						"\n",
-						"Double-click to change this text. Formulas work too: $e^{i\\pi} + 1 = 0$."
-					]
-				}, {
-					cell_type: "code",
-					execution_count: null,
-					id: "plot",
-					metadata: {},
-					outputs: [],
-					source: [
-						"import numpy as np\n",
-						"import matplotlib.pyplot as plt\n",
-						"\n",
-						"x = np.linspace(0, 6, 200)\n",
-						"plt.plot(x, np.sin(x))\n",
-						"plt.savefig(\"figure.pdf\")"
-					]
-				}],
-				metadata: { kernelspec: {
-					display_name: "Python 3",
-					language: "python",
-					name: "python3"
-				} },
-				nbformat: 4,
-				nbformat_minor: 5
-			}, null, 1)}\n`,
-			"requirements.txt": "numpy\nmatplotlib\npandas\n"
-		}
-	},
-	{
-		id: "paper-notebook",
-		category: "Code",
-		name: "Paper with analysis",
-		about: "A notebook makes the figures of the paper",
-		code: "paper/\n  main.tex\n  references.bib\nanalysis/\n  figures.ipynb\n  requirements.txt\n\nplt.savefig(\n  '../figures/a.pdf')",
-		files: {
-			"main.tex": String.raw`\documentclass[11pt,a4paper]{article}
+	}
+};
+// templates/programs/notebooks/notebook.js
+var notebook_default = {
+	id: "notebook",
+	category: "Code",
+	name: "Jupyter notebook",
+	about: "Python cells, text and plots",
+	code: "In [1]:\nimport numpy as np\nimport matplotlib\n  .pyplot as plt\n\nx = np.linspace(0, 6)\nplt.plot(x, np.sin(x))",
+	files: {
+		"notebook.ipynb": `${JSON.stringify({
+			cells: [{
+				cell_type: "markdown",
+				id: "intro",
+				metadata: {},
+				source: [
+					"# My notebook\n",
+					"\n",
+					"Double-click to change this text. Formulas work too: $e^{i\\pi} + 1 = 0$."
+				]
+			}, {
+				cell_type: "code",
+				execution_count: null,
+				id: "plot",
+				metadata: {},
+				outputs: [],
+				source: [
+					"import numpy as np\n",
+					"import matplotlib.pyplot as plt\n",
+					"\n",
+					"x = np.linspace(0, 6, 200)\n",
+					"plt.plot(x, np.sin(x))\n",
+					"plt.savefig(\"figure.pdf\")"
+				]
+			}],
+			metadata: { kernelspec: {
+				display_name: "Python 3",
+				language: "python",
+				name: "python3"
+			} },
+			nbformat: 4,
+			nbformat_minor: 5
+		}, null, 1)}\n`,
+		"requirements.txt": "numpy\nmatplotlib\npandas\n"
+	}
+};
+// templates/programs/papers-with-analysis/paper-notebook.js
+var paper_notebook_default = {
+	id: "paper-notebook",
+	category: "Code",
+	name: "Paper with analysis",
+	about: "A notebook makes the figures of the paper",
+	code: "paper/\n  main.tex\n  references.bib\nanalysis/\n  figures.ipynb\n  requirements.txt\n\nplt.savefig(\n  '../figures/a.pdf')",
+	files: {
+		"main.tex": String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
 \usepackage{graphicx}
 \usepackage{hyperref}
@@ -5759,68 +5823,106 @@ Run the notebook \texttt{analysis/figures.ipynb}. Its picture then appears here.
 
 \end{document}
 `,
-			"analysis/requirements.txt": "numpy\nmatplotlib\n",
-			"analysis/figures.ipynb": `${JSON.stringify({
-				cells: [{
-					cell_type: "code",
-					execution_count: null,
-					id: "waves",
-					metadata: {},
-					outputs: [],
-					source: [
-						"from pathlib import Path\n",
-						"import numpy as np\n",
-						"import matplotlib.pyplot as plt\n",
-						"\n",
-						"x = np.linspace(0, 12, 400)\n",
-						"fig, ax = plt.subplots(figsize=(6, 3))\n",
-						"ax.plot(x, np.sin(x) * np.exp(-x / 6))\n",
-						"Path(\"../figures\").mkdir(exist_ok=True)\n",
-						"fig.savefig(\"../figures/waves.pdf\", bbox_inches=\"tight\")"
-					]
-				}],
-				metadata: { kernelspec: {
-					display_name: "Python 3",
-					language: "python",
-					name: "python3"
-				} },
-				nbformat: 4,
-				nbformat_minor: 5
-			}, null, 1)}\n`
-		}
-	},
-	{
-		id: "fastapi",
-		category: "Code",
-		name: "FastAPI",
-		about: "A web API in Python",
-		code: "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get('/')\ndef hello():\n  return {'hello':\n          'world'}",
-		files: {
-			"main.py": "from fastapi import FastAPI\n\napp = FastAPI(title=\"My API\")\n\n\n@app.get(\"/\")\ndef hello(name: str = \"world\"):\n    return {\"hello\": name}\n",
-			"requirements.txt": "fastapi\nuvicorn\n"
-		}
-	},
-	{
-		id: "python",
-		category: "Code",
-		name: "Python program",
-		about: "One script and its packages",
-		code: "def main():\n  print('Hello')\n\n\nif __name__ ==\n    '__main__':\n  main()",
-		files: { "main.py": "def main():\n    print(\"Hello from Latexic\")\n\n\nif __name__ == \"__main__\":\n    main()\n" }
-	},
-	{
-		id: "node",
-		category: "Code",
-		name: "Node.js server",
-		about: "JavaScript without any packages",
-		code: "import { createServer }\n  from 'node:http';\n\ncreateServer(\n  (req, res) =>\n    res.end('Hello')\n).listen(3000);",
-		files: {
-			"package.json": "{\n  \"name\": \"my-server\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"dev\": \"node --watch server.js\" }\n}\n",
-			"server.js": "import { createServer } from 'node:http';\n\ncreateServer((request, response) => {\n  response.setHeader('content-type', 'application/json');\n  response.end(JSON.stringify({ hello: 'world', path: request.url }));\n}).listen(3000, () => console.log('http://localhost:3000'));\n"
-		}
+		"analysis/requirements.txt": "numpy\nmatplotlib\n",
+		"analysis/figures.ipynb": `${JSON.stringify({
+			cells: [{
+				cell_type: "code",
+				execution_count: null,
+				id: "waves",
+				metadata: {},
+				outputs: [],
+				source: [
+					"from pathlib import Path\n",
+					"import numpy as np\n",
+					"import matplotlib.pyplot as plt\n",
+					"\n",
+					"x = np.linspace(0, 12, 400)\n",
+					"fig, ax = plt.subplots(figsize=(6, 3))\n",
+					"ax.plot(x, np.sin(x) * np.exp(-x / 6))\n",
+					"Path(\"../figures\").mkdir(exist_ok=True)\n",
+					"fig.savefig(\"../figures/waves.pdf\", bbox_inches=\"tight\")"
+				]
+			}],
+			metadata: { kernelspec: {
+				display_name: "Python 3",
+				language: "python",
+				name: "python3"
+			} },
+			nbformat: 4,
+			nbformat_minor: 5
+		}, null, 1)}\n`
 	}
+};
+// templates/programs/web-apis/fastapi/fastapi.js
+var fastapi_default = {
+	id: "fastapi",
+	category: "Code",
+	name: "FastAPI",
+	about: "A web API in Python",
+	code: "from fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get('/')\ndef hello():\n  return {'hello':\n          'world'}",
+	files: {
+		"main.py": "from fastapi import FastAPI\n\napp = FastAPI(title=\"My API\")\n\n\n@app.get(\"/\")\ndef hello(name: str = \"world\"):\n    return {\"hello\": name}\n",
+		"requirements.txt": "fastapi\nuvicorn\n"
+	}
+};
+// templates/programs/python/python.js
+var python_default = {
+	id: "python",
+	category: "Code",
+	name: "Python program",
+	about: "One script and its packages",
+	code: "def main():\n  print('Hello')\n\n\nif __name__ ==\n    '__main__':\n  main()",
+	files: { "main.py": "def main():\n    print(\"Hello from Latexic\")\n\n\nif __name__ == \"__main__\":\n    main()\n" }
+};
+// templates/programs/web-servers/nodejs/node.js
+var node_default = {
+	id: "node",
+	category: "Code",
+	name: "Node.js server",
+	about: "JavaScript without any packages",
+	code: "import { createServer }\n  from 'node:http';\n\ncreateServer(\n  (req, res) =>\n    res.end('Hello')\n).listen(3000);",
+	files: {
+		"package.json": "{\n  \"name\": \"my-server\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"dev\": \"node --watch server.js\" }\n}\n",
+		"server.js": "import { createServer } from 'node:http';\n\ncreateServer((request, response) => {\n  response.setHeader('content-type', 'application/json');\n  response.end(JSON.stringify({ hello: 'world', path: request.url }));\n}).listen(3000, () => console.log('http://localhost:3000'));\n"
+	}
+};
+// templates/index.js
+const CATEGORIES = [
+	"Papers",
+	"Resume and letters",
+	"Study and reports",
+	"Slides and more",
+	"Code"
 ];
-// engine/index.mjs
+const TEMPLATES = [
+	article_default,
+	ieee_default,
+	acm_default,
+	elsevier_default,
+	springer_default,
+	conference_default,
+	journal_default,
+	resume_default,
+	cv_default,
+	cover_default,
+	letter_default,
+	thesis_default,
+	report_default,
+	homework_default,
+	lab_default,
+	book_default,
+	slides_default,
+	minutes_default,
+	invoice_default,
+	blank_default,
+	typst_default,
+	notebook_default,
+	paper_notebook_default,
+	fastapi_default,
+	python_default,
+	node_default
+];
+// engine/api/index.mjs
 /** A mistake in what the engine was asked to do, as opposed to a mistake in the document. */
 var InputError = class extends Error {};
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -5829,7 +5931,7 @@ const defaultDataDir = () => path.join(process.env.LOCALAPPDATA ?? (process.plat
 /** Where the TeX programs are: beside the packaged app, in this repository, or in the data folder. */
 function findVendor(dataDir) {
 	const asar = /^(.*)[\\/]app\.asar[\\/]/.exec(here + path.sep);
-	return [asar && path.join(asar[1], "vendor"), path.join(here, "..", "vendor")].find((d) => d && existsSync(program(d))) ?? path.join(dataDir, "vendor");
+	return [asar && path.join(asar[1], "vendor"), path.join(here, "..", "..", "vendor")].find((d) => d && existsSync(program(d))) ?? path.join(dataDir, "vendor");
 }
 const SKIP$1 = /^(node_modules|__pycache__|\..*)$/i;
 const HUGE = 5e7;
@@ -6027,7 +6129,7 @@ function createEngine({ dataDir = defaultDataDir(), vendorDir = findVendor(dataD
 		}
 	};
 }
-// engine/http.mjs
+// engine/api/http.mjs
 const json = (status, value) => new Response(JSON.stringify(value), {
 	status,
 	headers: {
@@ -6257,7 +6359,7 @@ async function serveApi(engine, { port = 4681, host = "127.0.0.1", key = null, .
 }
 // engine/package.json
 var version = "0.4.0";
-// engine/cli.mjs
+// engine/cli/cli.mjs
 const dataDir = process.env.LATEXIC_CLI_DATA;
 const VERSION = version;
 const HELP = `Latexic: write, compile and check LaTeX from the command line

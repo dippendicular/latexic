@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const root = new URL('../../extensions', import.meta.url);
+const root = new URL('../../extensions/', import.meta.url);
 /** Runs an extension with its shared files, without a window: elements are stand-ins. Gives the names in `tail`. */
 export async function runExtension(id, tail, latexic = {}) {
   const node = () => new Proxy(function f() {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === Symbol.iterator ? [][Symbol.iterator] : node()), set: () => true, apply: () => node() });

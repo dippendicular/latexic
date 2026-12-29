@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeZip } from '../../engine/archive/archive.mjs';
 
-const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'engine', 'cli.mjs');
+const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'engine', 'cli', 'cli.mjs');
 const data = path.join(os.tmpdir(), 'latexic-test-data');
 const dir = await mkdtemp(path.join(os.tmpdir(), 'latexic-cli-test-'));
 test.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));

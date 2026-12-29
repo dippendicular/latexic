@@ -7,7 +7,7 @@ import { createMeter, createPace } from '../../src/extensions/extensionwatch.js'
 import { allowedAddress, isPrivate } from '../../server/extensions.mjs';
 import { readStatus } from '../../server/git.mjs';
 
-const root = new URL('../../extensions', import.meta.url);
+const root = new URL('../../extensions/', import.meta.url);
 const read = (p) => readFile(new URL(p, root), 'utf8');
 /** Runs parts of an extension without a window: elements are plain objects. */
 async function run(names, tail, more = {}) {
